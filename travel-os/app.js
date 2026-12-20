@@ -22,7 +22,7 @@ let authorizedTrips=[];
 let activeRouteGroupId='all', routeGroupTripSlug='';
 
 const APP_NAME="Matt's Travel OS";
-const APP_VERSION='1.6.25';
+const APP_VERSION='1.6.26';
 
 const titles={today:'行程',map:'旅程地圖',booking:'預訂',expense:'花費',checklist:'清單',more:'更多'};
 const typeLabel={flight:'航班',car:'租車',spot:'景點',shop:'補給',stay:'住宿',drive:'移動',food:'餐食',tour:'TOUR',plan:'備案'};
@@ -3562,6 +3562,8 @@ function expenseCurrentPerson(){return expensePeople().find(p=>String(p.id)===St
 
 function renderExpenses(){
   if(!qs('#expenseView')||!TRIP)return;
+  const pending=expenseRows().filter(e=>e.reviewStatus==='needs_review');
+  const pendingTab=qs('[data-expense-tab="pending"]');if(pendingTab)pendingTab.textContent='待確認'+(pending.length?' '+pending.length:'');
   const rows=expenseRows().filter(e=>e.reviewStatus==='confirmed');
   const booked=rows.filter(e=>e.sourceType==='reservation_email');
   const trip=rows.filter(e=>e.sourceType!=='reservation_email');
@@ -3583,11 +3585,12 @@ function renderExpenses(){
   expenseRenderDashboard(rows,identity);
 
   qsa('[data-expense-tab]').forEach(btn=>btn.classList.toggle('active',btn.dataset.expenseTab===expenseTab));
-  const panels={ledger:'#expenseLedgerPanel',trip:'#expenseTripPanel',bookings:'#expenseBookingsPanel',people:'#expensePeoplePanel',analysis:'#expenseAnalysisPanel'};
+  const panels={ledger:'#expenseLedgerPanel',trip:'#expenseTripPanel',pending:'#expensePendingPanel',bookings:'#expenseBookingsPanel',people:'#expensePeoplePanel',analysis:'#expenseAnalysisPanel'};
   Object.entries(panels).forEach(([key,sel])=>qs(sel)?.classList.toggle('active',key===expenseTab));
 
   renderExpenseLedger();
   renderExpenseLedger('trip');
+  renderExpenseLedger('pending');
   renderExpenseBookings();
   renderExpensePeople();
   renderExpenseAnalysis();
@@ -3603,11 +3606,11 @@ function renderExpenses(){
 }
 
 function renderExpenseLedger(mode='ledger'){
-  const box=qs(mode==='trip'?'#expenseTripList':'#expenseList'); if(!box)return;
-  const rows=[...expenseRows()].filter(e=>e.reviewStatus==='confirmed'&&(mode!=='trip'||e.sourceType!=='reservation_email'))
+  const box=qs(mode==='pending'?'#expensePendingList':mode==='trip'?'#expenseTripList':'#expenseList'); if(!box)return;
+  const rows=[...expenseRows()].filter(e=>e.reviewStatus===(mode==='pending'?'needs_review':'confirmed')&&(mode!=='trip'||e.sourceType!=='reservation_email'))
     .sort((a,b)=>String(b.expenseDate||'').localeCompare(String(a.expenseDate||''))||String(b.expenseTime||'').localeCompare(String(a.expenseTime||'')));
-  if(!rows.length){box.innerHTML='<div class="booking-empty">'+(mode==='trip'?'目前沒有旅途中花費。拍收據或手動記帳後會顯示在這裡。':'還沒有花費。可以手動記帳，或從「預訂費用」納入。')+'</div>';return}
-  box.innerHTML=rows.map(e=>{
+  if(!rows.length){box.innerHTML='<div class="booking-empty">'+(mode==='pending'?'目前沒有待確認帳目。':mode==='trip'?'目前沒有旅途中花費。拍收據或手動記帳後會顯示在這裡。':'還沒有花費。可以手動記帳，或從「預訂費用」納入。')+'</div>';return}
+  box.innerHTML=(mode==='pending'?'<p class="expense-review-count">待確認 '+rows.length+' 筆 · 點選帳目核對，確認入帳前不計入總花費。</p>':'')+rows.map(e=>{
     const splitNames=(e.splits||[]).map(s=>expensePersonName(s.personId)).filter(Boolean).join('、');
     return `<button type="button" class="expense-card" data-expense-id="${escapeHtml(e.id)}">
       <div class="expense-card-main">
@@ -3618,7 +3621,7 @@ function renderExpenseLedger(mode='ledger'){
       <div class="expense-card-meta">
         <em>支付：${escapeHtml(expensePersonName(e.paidByPersonId))}</em>
         <em>${splitNames?'分帳：'+escapeHtml(splitNames):'未分帳'}</em>
-        <i>${e.sourceType==='reservation_email'?'預訂':e.sourceType==='receipt'?'收據':'手動'}</i>
+        <i>${mode==='pending'?'待確認':e.sourceType==='reservation_email'?'預訂':e.sourceType==='receipt'?'收據':'手動'}</i>
       </div>
     </button>`;
   }).join('');
@@ -4101,7 +4104,11 @@ function openExpenseEditor(row=null,prefill={}){
   qs('#expenseReceiptPath').value=source.receiptPath||'';
   qs('#receiptFinanceDetails')?.remove();
   qs('#expenseReceiptNotice').textContent=source.receiptParseStatus==='parsed'?'收據已辨識；請逐欄確認後再儲存。':'';
-  qs('#expenseEditTitle').textContent=row?'編輯花費':(source.receiptPath?'確認收據':'新增花費');
+  const pendingReview=row?.reviewStatus==='needs_review';
+  sheet._pendingExpense=pendingReview?row:null;
+  if(pendingReview){qs('#expenseTime').value=source.expenseTime||'';qs('#expensePayer').value=source.paidByPersonId||'';if(!selected.length)qs('#expenseSplitPeople').querySelectorAll('input').forEach(x=>x.checked=false);qs('#expenseReceiptNotice').textContent='核對實際付款、金額及分帳後，才會納入正式帳本。';}
+  qs('#expenseEditTitle').textContent=pendingReview?'確認入帳':row?'編輯花費':(source.receiptPath?'確認收據':'新增花費');
+  qs('#expenseEditForm button[type="submit"]').textContent=pendingReview?'確認入帳':'儲存花費';
   qs('#deleteExpenseBtn').hidden=!row;
   qs('#expenseEditStatus').textContent='';
   sheet._receiptOcr=source.receiptOcr||{};
@@ -4110,7 +4117,7 @@ function openExpenseEditor(row=null,prefill={}){
   sheet._receiptPotentialDuplicate=false;
   sheet._sourceType=source.sourceType||(source.receiptPath?'receipt':'manual');
   const review=qs('#expenseReservationReview');
-  if(review)review.hidden=!!row||!source.reservationId;
+  if(review){review.hidden=!pendingReview&&(!!row||!source.reservationId);review.querySelector('strong').textContent=pendingReview?'待確認帳目':'預訂費用審核';}
   const paidConfirm=qs('#expenseReservationPaidConfirm');
   if(paidConfirm)paidConfirm.checked=false;
   sheet._reservationId=source.reservationId||null;
@@ -4122,7 +4129,8 @@ async function saveExpenseEditor(e){
   const splitIds=[...qs('#expenseSplitPeople').querySelectorAll('input:checked')].map(x=>x.value);
   if(!splitIds.length){status.textContent='至少選一位應分帳人。';return}
   const reviewReservationId=qs('#expenseEditSheet')._reservationId||null;
-  if(reviewReservationId&&!qs('#expenseEditId').value){
+  const pendingExpense=qs('#expenseEditSheet')._pendingExpense;
+  if(pendingExpense||(reviewReservationId&&!qs('#expenseEditId').value)){
     if(!qs('#expenseReservationPaidConfirm')?.checked){status.textContent='請先確認已付款，再納入正式帳本。';return}
     if(!qs('#expensePayer').value){status.textContent='請選擇實際付款人。';return}
     if(!qs('#expenseAmount').value||Number(qs('#expenseAmount').value)<=0){status.textContent='請核對並填寫付款金額。';return}
@@ -4146,6 +4154,10 @@ async function saveExpenseEditor(e){
     receiptParseStatus:qs('#expenseReceiptPath').value?'parsed':null,
     receiptOcr:qs('#expenseEditSheet')._receiptOcr||{}
   };
+  if(pendingExpense){
+    Object.assign(payload,{entryType:pendingExpense.entryType,serviceStartDate:pendingExpense.serviceStartDate,serviceEndDate:pendingExpense.serviceEndDate,receiptParseStatus:pendingExpense.receiptParseStatus});
+    if(payload.currency===pendingExpense.currency&&payload.amount===Number(pendingExpense.amount))Object.assign(payload,{baseCurrency:pendingExpense.baseCurrency,baseAmount:pendingExpense.baseAmount,exchangeRate:pendingExpense.exchangeRate});
+  }
   status.textContent='儲存中…';
   try{const batchId=qs('#expenseEditSheet')._batchReceiptId||null;
     if(batchId)await batchPrepare(batchId,payload);
