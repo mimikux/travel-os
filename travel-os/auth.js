@@ -218,7 +218,7 @@
   let ownerRestoreLastAttempt=0;
   async function resumeApprovedOwnerDevice({force=false}={}){
     if(ownerRestorePending)return ownerRestorePending;
-    if(manualSignOut||locallySignedOut())return {ok:false,reason:'not_available'};
+    if(!navigator.onLine||manualSignOut||locallySignedOut())return {ok:false,reason:'not_available'};
     if(!client||!window.TravelStore?.getDevice)return {ok:false,reason:'client_not_ready'};
     if(!force&&Date.now()-ownerRestoreLastAttempt<20000)return {ok:false,reason:'cooldown'};
     ownerRestoreLastAttempt=Date.now();
@@ -396,7 +396,7 @@
 
   async function resumeSessionCheck({keepReady=false}={}){
     // Offline is a local-only mode: never block the UI on session refresh.
-    /* A user-requested session check must attempt cloud auth even if navigator.onLine is stale. */
+    if(!navigator.onLine)return snapshot();
     if(manualSignOut||locallySignedOut()){
       trustedDeviceApproved=false;setState('signed_out');return snapshot();
     }
@@ -548,7 +548,7 @@
   async function tryRestoreCloudSession(){
     if(tripSwitchRestore)return tripSwitchRestore;
     tripSwitchRestore=(async()=>{
-      /* Explicit restore tests real Supabase connectivity; the browser online flag is advisory. */
+      if(!navigator.onLine)return {ok:false,reason:'offline'};
       if(manualSignOut||locallySignedOut())return {ok:false,reason:'explicit_signout'};
       if(!window.supabase?.createClient)return {ok:false,reason:'sdk_unavailable'};
       try{

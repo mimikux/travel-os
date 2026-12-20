@@ -4,12 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#173c35" />
-  <title>Matt's Travel OS V1.5.27</title>
-  <link rel="manifest" href="manifest.json?v=20261021-ground-route-after-flight-v1" />
+  <title>Matt's Travel OS V1.6.21</title>
+  <link rel="manifest" href="manifest.json?v=20261026-logo-v1" />
   <link rel="preconnect" href="https://unpkg.com" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="app.css?v=20261021-ground-route-after-flight-v1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="app.css?v=20261207-public-share-v1620b" />
 <style id="travel-hero-menu-position-v2">
 /* travel-hero-menu-absolute-pin-v2: independent of one/two-line titles or notification count */
 #heroCard .hero-header-row {
@@ -65,13 +68,54 @@
   z-index: 999 !important;
 }
 
+</style>
+  <!-- Travel OS logo release 20261026-logo-v1 -->
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=20261026-logo-v1" />
+  <link rel="shortcut icon" href="favicon.ico?v=20261026-logo-v1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261026-logo-v1" />
+<style id="travel-os-expense-settlement-style">/* Travel OS settlement, 2026-10-30 */
+#expenseBookedTotal,#expenseMineOriginal{display:none!important}
+#expenseView .expense-fx-card:last-child{cursor:pointer;position:relative}
+#expenseView .settle-box{border:1px solid var(--theme-accent-border);border-radius:17px;background:var(--paper);padding:15px;margin:12px 0}
+#expenseView .settle-box h3{font-size:16px;margin:0 0 5px}
+#expenseView .settle-box>p{font-size:12px;color:var(--muted);line-height:1.6}
+#expenseView .settle-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--theme-accent-border)}
+#expenseView .settle-row>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+#expenseView .settle-row strong{font-size:13px;overflow-wrap:anywhere}
+#expenseView .settle-row small{font-size:11px;color:var(--muted);line-height:1.5}
+#expenseView .settle-row b{font-size:14px;color:var(--green);text-align:right;white-space:nowrap}
+#expenseView .settle-amt{min-width:80px;text-align:right}
+#expenseView .settle-empty,#expenseView .settle-status{font-size:12px;color:var(--muted);line-height:1.6}
+#expenseView .settle-alert{background:var(--theme-accent-soft);border:1px solid var(--theme-accent-border);padding:12px;border-radius:12px;font-size:12px;line-height:1.6}
+#expenseView .settle-total{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px;background:var(--theme-accent-soft);border-radius:14px}
+#expenseView .settle-total strong{color:var(--green);font-size:17px}
+#expenseView .settle-back{border:1px solid var(--theme-accent-border);border-radius:99px;background:var(--theme-accent-soft);color:var(--green);padding:8px 12px;margin:0 0 10px;font-size:12px;font-weight:600}
+@media(max-width:390px){#expenseView .settle-row b{white-space:normal;font-size:12px}}</style><style id="travel-os-expense-weighted-style">/* Travel OS weighted expense split 2026-10-30 */
+#expenseEditSheet .weighted-mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;background:var(--theme-accent-soft);border-radius:13px;margin:0 0 12px}
+#expenseEditSheet .weighted-mode-switch button{border:0;border-radius:10px;background:transparent;color:var(--muted);padding:10px 4px;font-size:13px;font-weight:600}
+#expenseEditSheet .weighted-mode-switch button.active{background:var(--green);color:white}
+#expenseEditSheet .weighted-stepper,#expenseEditSheet .weighted-person-note{display:none}
+#expenseEditSheet .expense-split-fieldset[data-weight-mode="weighted"] #expenseSplitPeople{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#expenseEditSheet .expense-split-fieldset[data-weight-mode="weighted"] #expenseSplitPeople label{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;border-radius:13px;padding:10px 11px;min-height:60px}
+#expenseEditSheet .expense-split-fieldset[data-weight-mode="weighted"] #expenseSplitPeople label .weighted-stepper{display:flex;align-items:center;gap:6px}
+#expenseEditSheet .expense-split-fieldset[data-weight-mode="weighted"] #expenseSplitPeople label:not(.weighted-checked) .weighted-stepper{opacity:.35;pointer-events:none}
+#expenseEditSheet .weighted-stepper button{border:1px solid var(--theme-accent-border);background:var(--paper);color:var(--green);border-radius:9px;min-width:34px;width:34px;height:34px;padding:0;font-size:19px;font-weight:600;touch-action:manipulation}
+#expenseEditSheet .weighted-stepper button:disabled{opacity:.35}
+#expenseEditSheet .weighted-stepper strong{min-width:40px;font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
+#expenseEditSheet .expense-split-fieldset[data-weight-mode="weighted"] #expenseSplitPeople label .weighted-person-note{display:block;grid-column:2/-1;font-size:11px;color:var(--muted)}
+#expenseEditSheet .weighted-summary{font-size:12px;color:var(--green);font-weight:600;line-height:1.5;margin:12px 0 6px}
+#expenseEditSheet .weighted-presets{display:flex;flex-wrap:wrap;gap:7px;margin-top:7px}
+#expenseEditSheet .weighted-presets button{border:1px solid var(--theme-accent-border);border-radius:10px;background:var(--theme-accent-soft);color:var(--green);font-size:11px;font-weight:600;padding:8px 10px;min-height:35px}
+#expenseEditSheet .weighted-presets button:disabled{opacity:.45}
+#expenseEditSheet .weighted-preset-status{font-size:11px;color:var(--muted);line-height:1.5;margin:7px 0 0}
+@media(max-width:390px){#expenseEditSheet .weighted-stepper button{min-width:30px;width:30px}#expenseEditSheet .expense-split-fieldset[data-weight-mode="weighted"] #expenseSplitPeople label{padding:8px 7px;gap:5px}}
 </style></head>
 <body>
   <section class="auth-gate" id="authGate" aria-live="polite" data-auth-boot="1">
     <div class="auth-card">
       <div class="auth-mark">I</div>
       <span class="section-kicker">TRAVEL OS</span>
-      <h1 id="authTripTitle">Matt's Travel OS V1.5.27</h1>
+      <h1 id="authTripTitle">Matt's Travel OS V1.6.21</h1>
       <p id="authMessage">正在確認這台裝置的登入狀態…</p>
       <form id="magicLinkForm" class="auth-form" hidden>
         <label for="authEmail">Email</label>
@@ -147,29 +191,42 @@
             <strong id="weatherTemp">-2°</strong>
             <small id="weatherLabel">陰天</small>
           </button>
-          <div class="hero-stats" id="heroStats">
-            <div class="hero-stat">
-              <small>里程</small>
-              <strong id="todayKm">220 km</strong>
+          <div class="hero-stats hero-metrics-v169" id="heroStats">
+            <div class="hero-metric-source" aria-hidden="true">
+              <span id="todayKm">220 km</span><span id="todayDrive">3h 05m</span>
+              <span id="todaySunrise">09:58</span><span id="todaySunset">15:49</span>
             </div>
-            <div class="hero-stat">
-              <small>駕車</small>
-              <strong id="todayDrive">3h 05m</strong>
-            </div>
-            <div class="hero-stat">
-              <small>日出</small>
-              <strong id="todaySunrise">09:58</strong>
-            </div>
-            <div class="hero-stat">
-              <small>日落</small>
-              <strong id="todaySunset">15:49</strong>
-            </div>
+            <button type="button" class="hero-stat hero-metric-tile" id="heroMetricDrive" aria-label="駕車里程，點按切換">
+              <span class="hero-metric-icon" aria-hidden="true"></span>
+              <strong class="hero-metric-value">220 km</strong>
+              <small class="hero-metric-label">駕車里程</small>
+              <span class="hero-metric-pips" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="hero-stat hero-metric-tile" id="heroMetricSolar" aria-label="日出，點按切換">
+              <span class="hero-metric-icon" aria-hidden="true"></span>
+              <strong class="hero-metric-value">09:58</strong>
+              <small class="hero-metric-label">日出</small>
+              <span class="hero-metric-pips" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="hero-stat hero-metric-tile" id="heroMetricWeather" aria-label="天氣，點按切換">
+              <span class="hero-metric-icon" aria-hidden="true"></span>
+              <strong class="hero-metric-value">—</strong>
+              <small class="hero-metric-label">天氣</small>
+              <span class="hero-metric-pips" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="hero-stat hero-metric-tile" id="heroMetricTemp" aria-label="氣溫，點按切換">
+              <span class="hero-metric-icon" aria-hidden="true"></span>
+              <strong class="hero-metric-value">—</strong>
+              <small class="hero-metric-label">氣溫</small>
+              <span class="hero-metric-pips" aria-hidden="true"></span>
+            </button>
           </div>
         </div>
 
         <div class="day-strip" id="dayStrip"></div>
         <div class="route-group-selector" id="todayRouteGroups" hidden></div>
 
+        <button class="checklist-home-card" id="prepHomeCard" type="button" onclick="prepOpen()" hidden><span class="checklist-home-icon" aria-hidden="true">✓</span><span class="checklist-home-copy"><strong>旅程準備提醒</strong><em id="prepHomeSummary">核對預訂與出發安排</em></span><span class="code-pill" id="prepHomeBadge" style="color:#fff;background:#a33" hidden></span><span class="checklist-home-arrow">→</span></button>
         <button class="checklist-home-card" id="checklistHomeCard" type="button" data-nav="checklist">
           <span class="checklist-home-icon" aria-hidden="true">✓</span>
           <span class="checklist-home-copy">
@@ -267,6 +324,7 @@
           <p>住宿、航班、租車、Tour；訂位碼與 PIN 預設隱藏，需要時再顯示。</p>
         </div>
         <div class="route-group-selector booking-route-groups" id="bookingRouteGroups" hidden></div>
+        <button class="mini-btn" id="prepImportButton" type="button" onclick="prepImport()" hidden>＋ 快速匯入預訂（簡訊／票券）</button>
         <div class="filter-row" id="bookingFilters"></div>
         <div class="booking-list" id="bookingList"></div>
       </section>
@@ -299,10 +357,25 @@
         <div class="expense-actions">
           <button type="button" class="expense-primary" id="addExpenseBtn">＋ 手動記帳</button>
           <button type="button" class="expense-secondary" id="receiptExpenseBtn">▣ 拍收據</button>
+          <button type="button" class="expense-secondary" id="receiptUploadBtn">↑ 上傳收據</button>
         </div>
 
+        <div class="receipt-currency-pref">
+          <label for="receiptTripCurrency">收據未標幣別時，使用旅程預設幣別</label>
+          <select id="receiptTripCurrency" aria-label="旅程預設幣別">
+            <option value="">請選擇</option><option value="ISK">ISK 冰島克朗</option><option value="CAD">CAD 加拿大幣</option>
+            <option value="JPY">JPY 日圓</option><option value="NZD">NZD 紐西蘭幣</option>
+            <option value="TWD">TWD 新臺幣</option><option value="USD">USD 美元</option><option value="EUR">EUR 歐元</option>
+            <option value="GBP">GBP 英鎊</option><option value="AUD">AUD 澳幣</option><option value="CHF">CHF 瑞郎</option>
+            <option value="CNY">CNY 人民幣</option><option value="HKD">HKD 港幣</option><option value="KRW">KRW 韓元</option>
+            <option value="SGD">SGD 新加坡幣</option><option value="SEK">SEK 瑞典克朗</option><option value="NOK">NOK 挪威克朗</option>
+            <option value="DKK">DKK 丹麥克朗</option><option value="THB">THB 泰銖</option>
+          </select>
+          <small id="receiptTripCurrencyStatus" aria-live="polite"></small>
+        </div>
         <div class="expense-tab-row">
           <button type="button" class="active" data-expense-tab="ledger">帳目</button>
+          <button type="button" data-expense-tab="trip">旅途中</button>
           <button type="button" data-expense-tab="bookings">預訂費用</button>
           <button type="button" data-expense-tab="people">分帳人員</button>
           <button type="button" data-expense-tab="analysis">分析</button>
@@ -312,6 +385,7 @@
           <div class="expense-list" id="expenseList"></div>
         </section>
 
+        <section class="expense-panel" id="expenseTripPanel"><div class="expense-list" id="expenseTripList"></div></section>
         <section class="expense-panel" id="expenseBookingsPanel">
           <div class="expense-section-copy">
             <h3>從正式預訂納入花費</h3>
@@ -432,9 +506,156 @@
         <section class="more-section more-app-section">
           <div class="more-section-head"><span class="section-kicker">APP</span><h2>Travel OS</h2></div>
           <div class="more-about-card">
-            <div><strong id="moreAppVersion">V1.5.25</strong><span>Matt's Travel OS · Multi-trip cloud edition</span></div>
+            <div><strong id="moreAppVersion">V1.6.21</strong><span>Matt's Travel OS · Multi-trip cloud edition</span></div>
             <small>旅程層級操作請使用右上角 •••</small>
           </div>
+
+
+
+
+
+
+
+
+
+
+          <details class="more-version-history"><summary>更新紀錄 · V1.6.25 <span>2026/12/20</span></summary><ul><li>住宿已訂晚數與出發前再確認分開顯示，新增國際駕照／日文譯本提醒並放大分類進度。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.24 <span>2026/12/19</span></summary><ul><li>旅程準備提醒新增四個分類頁籤與分類進度，保留原始提醒與預訂自動核對。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.23 <span>2026/12/19</span></summary><ul><li>肯驛票券已實測驗證碼登入，完整匯入接送資訊與付款／取消條款。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.22 <span>2026/12/19</span></summary><ul><li>新增旅程準備提醒、預訂自動比對與肯驛票券快速匯入。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.21 <span>2026/12/19</span></summary><ul><li>景點資料自動補充與導航功能改善，修正版本顯示。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.20 <span>2026/12/07</span></summary><ul><li>公開分享改用 Cloudflare 正式站，新增五項分享權限。</li></ul></details><details class="more-version-history" id="moreVersionHistoryV1619"><summary>更新紀錄 · V1.6.19 <span>2026/11/17</span></summary><ul><li>花費新增「旅途中」分頁，顯示非預訂信件來源的實際花費。</li><li>收據佇列可一鍵清除重複、辨識失敗及已略過紀錄，成功與待確認收據保留。</li><li>重複判斷依圖片 SHA-256 與收據內容多欄位比對，並非依檔名或檔案大小。</li></ul></details>
+          <details class="more-version-history" id="moreVersionHistoryV1618">
+            <summary>更新紀錄 · V1.6.18 <span>2026/11/17</span></summary>
+            <ul><li>批次收據上傳後改由伺服器背景辨識，關閉 App 仍可繼續處理。</li><li>辨識佇列與草稿儲存雲端，完成後在花費與旅程選單顯示紅點。</li><li>重複收據攔截、失敗重試、人工核對後才入帳；保留 V1.6.17 回退。</li></ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV1616">
+            <summary>更新紀錄 · V1.6.16 <span>2026/11/13</span></summary>
+            <ul><li>增加上傳收據（照片可多選最多 24 張），保留拍照與手動記帳。</li><li>建立 AI 辨識清單、逐筆檢查商品與 VAT、略過與失敗重試；確認後才儲存收據及花費。</li><li>圖片 SHA-256 與收據編號／金額／日期／店家／明細雙層去重，重複項目不入帳，後端儲存前再次驗證。</li><li>移除舊的試辨識測試按鈕，保留 V1.6.15 可回退版本；其他功能與資料不變。</li></ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV1615">
+            <summary>更新紀錄 · V1.6.15 <span>2026/11/10</span></summary>
+            <ul>
+              <li>收據未印店名時，以已辨識商品產生繁體中文記帳標題，不編造店名；原文保留在明細及 OCR 紀錄。</li>
+              <li>商品加總與印刷總額不符時，AI 最多二次補讀一次；只有找到明確印刷證據且補讀金額吻合時才加入，並標示需人工核對。</li>
+              <li>付款方式只接受有明確付款證據者；Intermediate Bill／暫結帳單不視為已付款，儲存時再次確認。</li>
+              <li>改善收據測試畫面與模型兩階段 token 用量顯示；保留 V1.6.14 完整回退部署，其他旅程資料不變。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV1614">
+            <summary>更新紀錄 · V1.6.14 <span>2026/11/10</span></summary>
+            <ul><li>收據明確標示幣別時依收據；未標示則依該旅程預設幣別。</li><li>每個旅程可設定獨立預設幣別。</li><li>商品品項顯示繁體中文，原文保存在下方與 OCR 紀錄中。</li><li>原有分帳成員與帳本資料不變，保留 V1.6.13 可回退。</li></ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV1613">
+            <summary>更新紀錄 · V1.6.13 <span>2026/11/10</span></summary>
+            <ul><li>收據 AI 試辨識：新增不入帳、不儲存照片的測試入口，可比對店名、日期、幣別及實付金額。</li><li>收據核對頁顯示商品明細、VAT 稅額及加總驗算結果，辨識不明的日期、幣別與總額不再預設為正確資料。</li><li>增加相同日期、幣別、總額及店家的疑似重複提醒；維持人工確認才正式入帳。</li><li>沿用原本的使用者、裝置及旅程權限，保留 V1.6.12 回退版。</li></ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV1612"><summary>更新紀錄 · V1.6.12 <span>2026/11/08</span></summary><ul><li>首頁車輛及車輛時間圖示改為簡約正視車頭線稿，包含前擋、後照鏡、雙頭燈與水箱罩。</li><li>詳細天氣按鈕置中於第四格上方，與四格水平間距對齊。</li><li>保持原有長按詳細天氣功能、帳務資料與 V1.6.11 回退部署。</li></ul></details>
+          <details class="more-version-history" id="moreVersionHistoryV1611">
+            <summary>更新紀錄 · V1.6.11 <span>2026/11/08</span></summary>
+            <ul>
+              <li>首頁四格改為統一 62px 高；保留 24px 單色 SVG、切換小短線及長按詳細天氣。</li>
+              <li>日出日落改為地平線、半升太陽與右側向上／向下箭頭。</li>
+              <li>月相依盈虧填色，新月空心、滿月實心，只顯示農曆日期，不再顯示月相名稱。</li>
+              <li>體感溫度改回風的單色線稿；旅程資料、費用及預訂不變；保留 V1.6.10 回退部署。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV1610">
+            <summary>更新紀錄 · V1.6.10 <span>2026/11/08</span></summary>
+            <ul><li>首頁所有切換圖示採一致 24×24 單色線稿。</li><li>車輛與時間改用車＋時鐘，日出日落、月相及溫度圖示統一。</li><li>移除多餘標籤，天氣只在天氣狀態與全天降雨機率之間切換。</li><li>保留長按詳細天氣與 V1.6.9 可回退版本，不更改旅程資料。</li></ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV169">
+            <summary>更新紀錄 · V1.6.9 <span>2026/11/08</span></summary>
+            <ul>
+              <li>首頁旅程標題與日期改為高對比白字和深色漸層，八套主題均可辨識。</li>
+              <li>首頁四格新增駕車里程／時間、日出／日落／月相及農曆、天氣／降雨機率、氣溫／體感溫度單擊切換。</li>
+              <li>右側兩格長按或點選「詳細天氣」開啟原有逐小時天氣；日期顯示中文星期。</li>
+              <li>沿用原本路線與天氣資料，不修改旅程、帳務、預訂及登入資料；保留 V1.6.8 可回退版本。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV168">
+            <summary>更新紀錄 · V1.6.8 <span>2026/11/08</span></summary>
+            <ul>
+              <li>國泰補發的同訂位機票：辨識 BA801／KEF → LHR 的確認時間，更新原訂位而不再自動增加另一張航班行程卡。</li>
+              <li>清理冰島 D9 國泰 e-ticket 重複行程卡，保留原有航班、附件來源及其他預訂資訊；新增關聯及更新時刻的同步保護。</li>
+              <li>GetYourGuide 英文版確認信：新增訂位編號、日期、時間、活動名稱、實付金額、參加人數、集合時間／地點、取消期限辨識。</li>
+              <li>已重新辨識 11/23 和 11/24 兩筆新 GYG 訂單，留待人工確認，避免與同日期的舊訂單重複記帳。</li>
+              <li>未更改費用分帳、清單、登入或旅程其他資料。保留 V1.6.7 Cloudflare 回退版本及改版前完整備份。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV167">
+            <summary>更新紀錄 · V1.6.7 <span>2026/11/01</span></summary>
+            <ul>
+              <li>從母清單「⋯ → 新增項目」時，直接在快速表單上方選擇「誰要帶」，支援多人複選。</li>
+              <li>新建立的要帶項目預設只指派目前設定的「我的身分」，不再自動全選所有旅伴；若尚未設定身分，要求手動選擇。</li>
+              <li>原有項目的編輯與打包狀態不變，新增時仍使用原先的安全儲存與同步流程。</li>
+              <li>保留完整表單「更多設定」，並保留 V1.6.6 可回退部署與改版前完整備份。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV166">
+            <summary>更新紀錄 · V1.6.6 <span>2026/10/31</span></summary>
+            <ul>
+              <li>母子清單右側「⋯」新增「＋ 新增項目」，自動帶入主類別與子清單。</li>
+              <li>快速新增只需輸入品項名稱；也可展開「更多設定」修改旅伴、數量與備註。</li>
+              <li>沿用既有清單儲存、同步、成員勾選及購買狀態，不會自動建立花費。</li>
+              <li>保留 V1.6.5 正式部署與改版前完整備份，可安全回退。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV165">
+            <summary>更新紀錄 · V1.6.5 <span>2026/10/31</span></summary>
+            <ul>
+              <li>「事前預訂／我的花費」改為兩張主要摘要卡；「旅途中」零筆時隱藏，已有支出時改為精簡列。</li>
+              <li>整張「我的花費」卡可點擊展開或收合明細，明細直接顯示在摘要卡下方；移除多餘的「查看明細」提示及返回按鈕。</li>
+              <li>「手動記帳／拍收據」固定於花費頁底部、主導航列上方；保留原有事件、權限及手機安全區。</li>
+              <li>原有帳目、匯率、分帳計算與分析功能不變；保留 V1.6.4 正式部署可回退。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV164">
+            <summary>更新紀錄 · V1.6.4 <span>2026/10/31</span></summary>
+            <ul>
+              <li>清單新增拖曳把手，可用滑鼠或手機長按拖動品項至其他子清單，支援跨七大類別。</li>
+              <li>開始拖曳時顯示「移出子清單／獨立顯示」方框與所有可用子清單目的地，放開才儲存。</li>
+              <li>保留勾選框的原功能；拖曳只改分類與子清單，不修改人員打包進度、備註或其他欄位。</li>
+              <li>增加版本衝突防護；移動需連線及 Owner／Editor 權限。保留 V1.6.3 正式部署供回退。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV163">
+            <summary>更新紀錄 · V1.6.3 <span>2026/10/31</span></summary>
+            <ul>
+              <li>母清單右側新增「⋯ → 重新命名」，一次修改同組所有子項目名稱，無須逐筆編輯。</li>
+              <li>新增名稱重複、跨旅程及多人同步版本衝突防護，僅 Owner／Editor 可操作。</li>
+              <li>保留每個子項目的指派對象、三段式打包狀態、備註與原始清單資料。</li>
+              <li>更新 PWA 版本快取，並保留 V1.6.2 Cloudflare 部署供回退。</li>
+            </ul>
+          </details>
+          <details class="more-version-history" id="moreVersionHistoryV162">
+            <summary>更新紀錄 · V1.6.2 <span>2026/10/31</span></summary>
+            <ul>
+              <li>修正母子清單：按照真正的子清單分組，未指定子清單的項目獨立顯示，不再整個類別一併收合。</li>
+              <li>冰島清單重新整理為食材、餐廚用具、禦寒裝備、貼身保暖、常備藥等 9 個小群組，12 個項目獨立顯示。</li>
+              <li>新增「編輯項目 → 子清單」，可選擇現有群組、新增自訂群組，或改為獨立顯示；同旅程多裝置同步。</li>
+              <li>保留七大類別排序及個人打包狀態；母清單狀態仍由子項目自動計算。</li>
+              <li>版本前已備份至 Supabase Storage 與 Google Drive；前版 V1.6.1 可回退。</li>
+            </ul>
+          </details>
+
+          <details class="more-version-history" id="moreVersionHistoryV161">
+            <summary>更新紀錄 · V1.6.1 <span>2026/10/31</span></summary>
+            <ul>
+              <li>清單按固定類別食、衣、行、盥洗、藥品、娛樂、其他排序，類別內保留原排序。</li>
+              <li>同類別自動形成母子清單，預設收合，點母項目展開，支援全部展開／收合。</li>
+              <li>子項目全數完成時母項目自動完成，部分完成則顯示中間狀態。</li>
+              <li>所有原始清單、個人狀態、編輯功能保持不變；未修改資料庫。</li>
+            </ul>
+            <p>回退基準 V1.6.0：保留原始正式部署與事前完整備份。</p>
+          </details>
+
+          <details class="more-version-history" id="moreVersionHistory">
+            <summary>更新紀錄 · V1.6.0 <span>2026/10/31</span></summary>
+            <ul>
+              <li>主介面統一 Noto Sans TC，使用五級文字尺寸和四級字重。</li>
+              <li>減少極粗文字，調整預訂、花費、清單、表單、卡片的閱讀層級。</li>
+              <li>修正出發準備分類選取時的不完整外圈，保留鍵盤焦點提示。</li>
+              <li>統一分帳藥丸、勾選框、表單標籤的位置、尺寸與主題色。</li>
+              <li>保留原始行程、登入、花費及分帳比例，更新 PWA 快取版本。</li>
+            </ul>
+            <p>前版：V1.5.27（含依份數分攤）；可依正式部署紀錄回退。</p>
+          </details>
         </section>
       </section>
     </main>
@@ -501,18 +722,18 @@
   <aside class="members-sheet public-share-sheet" id="publicShareSheet" aria-hidden="true">
     <div class="sheet-handle"></div>
     <div class="sheet-title">
-      <div><span class="section-kicker">PUBLIC SHARE</span><h2>公開分享</h2><p>只分享 D0～Dn 與公開行程；不顯示實際日期與住宿精確位置。</p></div>
+      <div><span class="section-kicker">PUBLIC SHARE</span><h2>公開分享</h2><p>選擇要公開的內容。變更後請儲存分享設定；只有持有連結的人能查看，但仍可轉傳。</p></div>
       <button class="round-btn" id="closePublicShare">×</button>
     </div>
 
     <div class="public-privacy-list">
-      <div><span>實際日期</span><strong>隱藏</strong></div>
-      <div><span>住宿地址 / GPS</span><strong>隱藏</strong></div>
-      <div><span>訂位代碼 / PIN / 聯絡資料</span><strong>隱藏</strong></div>
-      <div><span>行程時間 / 景點</span><strong>顯示</strong></div>
-      <div><span>價格 / 房型 / 套裝內容</span><strong>顯示</strong></div>
-    </div>
-
+      <div><label for="share-exact_dates">實際日期</label><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="share-exact_dates" data-share-permission="exact_dates"  style="width:22px;height:22px;accent-color:#204354"><strong data-share-label="exact_dates">隱藏</strong></label></div>
+      <div><label for="share-hotel_location">住宿地址 / GPS</label><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="share-hotel_location" data-share-permission="hotel_location"  style="width:22px;height:22px;accent-color:#204354"><strong data-share-label="hotel_location">隱藏</strong></label></div>
+      <div><label for="share-reservation_secrets">訂位代碼 / PIN / 聯絡資料</label><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="share-reservation_secrets" data-share-permission="reservation_secrets"  style="width:22px;height:22px;accent-color:#204354"><strong data-share-label="reservation_secrets">隱藏</strong></label></div>
+      <div><label for="share-itinerary">行程時間 / 景點</label><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="share-itinerary" data-share-permission="itinerary" checked style="width:22px;height:22px;accent-color:#204354"><strong data-share-label="itinerary">顯示</strong></label></div>
+      <div><label for="share-price">價格 / 房型 / 套裝內容</label><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="share-price" data-share-permission="price" checked style="width:22px;height:22px;accent-color:#204354"><strong data-share-label="price">顯示</strong></label></div>
+</div>
+<p id="publicShareFeedback" class="member-status" role="status"></p>
     <div class="public-share-control" id="publicShareInactive">
       <p>目前尚未建立公開連結。</p>
       <button type="button" class="edit-save" id="createPublicShare">建立公開連結</button>
@@ -521,7 +742,7 @@
     <div class="public-share-control" id="publicShareActive" hidden>
       <label><span>公開連結</span><div class="public-link-row"><input id="publicShareUrl" readonly><button type="button" id="copyPublicShare">複製</button></div></label>
       <div class="public-share-actions">
-        <button type="button" id="resetPublicShare">重設連結</button>
+        <button type="button" id="savePublicSharePermissions">儲存分享設定</button><button type="button" id="resetPublicShare">重設連結</button>
         <button type="button" class="danger" id="revokePublicShare">停止分享</button>
       </div>
       <p class="member-status" id="publicShareMessage"></p>
@@ -569,6 +790,260 @@
   <script src="local-db.js?v=20261021-ground-route-after-flight-v1"></script>
   <script src="sync-engine.js?v=20261021-ground-route-after-flight-v1"></script>
   <script src="auth.js?v=20261021-ground-route-after-flight-v1"></script>
-  <script src="app.js?v=20261021-ground-route-after-flight-v1"></script>
-</body>
+  <script src="readiness.js?v=20261220-readiness-refine-v1625"></script>
+  <script src="app.js?v=20261220-readiness-refine-v1625"></script>
+<script id="travel-os-expense-settlement-script">/* Travel OS settlement v20261030. Read-only. */
+(()=>{
+ const key='travelos-settlement-v20261030';if(window[key])return;window[key]=true;
+ const q=s=>document.querySelector(s),html=s=>escapeHtml(String(s??'')),ntd=n=>new Intl.NumberFormat('zh-TW',{style:'currency',currency:'TWD',maximumFractionDigits:0}).format(n);
+ const rows=()=>expenseRows().filter(x=>x.reviewStatus==='confirmed');
+ const members=()=>expensePeople().map(x=>({id:String(x.id),name:x.displayName||'未命名',paid:0,share:0,net:0}));
+ function validSplits(e,ids){
+  const a=Number(e.amount),s=Array.isArray(e.splits)?e.splits:[];
+  return Number.isFinite(a)&&a>=0&&s.length&&s.every(x=>Number.isFinite(Number(x.shareAmount))&&Number(x.shareAmount)>=0&&ids.has(String(x.personId)))&&new Set(s.map(x=>String(x.personId))).size===s.length&&Math.abs(s.reduce((z,x)=>z+Number(x.shareAmount),0)-a)<=Math.max(.02,a*.000001)?s:null;
+ }
+ const twd=(a,c)=>{const cur=String(c||'').toUpperCase(),rate=cur==='TWD'?1:Number(expenseFxRates?.[cur]);return Number.isFinite(rate)&&rate>0?Number(a)/rate:null};
+ function transfers(a){
+  const b=a.filter(x=>x.net!==0).map(x=>({...x}));if(!b.length)return[];
+  let best=null;
+  function walk(i,plan){
+   while(i<b.length&&!b[i].net)i++;
+   if(i===b.length){if(!best||plan.length<best.length)best=plan.slice();return}
+   if(best&&plan.length>=best.length)return;
+   const seen=new Set();
+   for(let j=i+1;j<b.length;j++){
+    if(b[i].net*b[j].net>=0||seen.has(b[j].net))continue;
+    seen.add(b[j].net);const x=b[i].net,y=b[j].net,v=Math.min(Math.abs(x),Math.abs(y));
+    plan.push(x<0?{from:b[i].id,to:b[j].id,amount:v}:{from:b[j].id,to:b[i].id,amount:v});
+    b[i].net+=x<0?v:-v;b[j].net+=y<0?v:-v;walk(i,plan);
+    b[i].net=x;b[j].net=y;plan.pop();
+   }
+  }
+  if(b.length<=10)walk(0,[]);
+  if(best)return best;
+  const d=b.filter(x=>x.net<0),c=b.filter(x=>x.net>0),out=[];
+  for(const x of d)for(const y of c){const v=Math.min(-x.net,y.net);if(v>0){out.push({from:x.id,to:y.id,amount:v});x.net+=v;y.net-=v}}
+  return out;
+ }
+ function tally(){
+  const a=members(),lookup=new Map(a.map(x=>[x.id,x]));
+  let included=0,unassigned=0,payerMissing=0,rateMissing=0;
+  for(const e of rows()){
+   const splits=validSplits(e,lookup);if(!splits){unassigned++;continue}
+   const payer=lookup.get(String(e.paidByPersonId||''));if(!payer){payerMissing++;continue}
+   const amount=twd(e.amount,e.currency);if(amount===null){rateMissing++;continue}
+   const sign=e.entryType==='refund'?-1:1;
+   payer.paid+=sign*amount;
+   for(const s of splits)lookup.get(String(s.personId)).share+=sign*twd(s.shareAmount,e.currency);
+   included++;
+  }
+  a.forEach(x=>x.net=Math.round(x.paid-x.share));
+  const delta=a.reduce((z,x)=>z+x.net,0);
+  if(delta&&a.length)a.reduce((p,x)=>Math.abs(x.net)>Math.abs(p.net)?x:p,a[0]).net-=delta;
+  return{a,moves:transfers(a),included,unassigned,payerMissing,rateMissing};
+ }
+ function mount(){
+  const people=q('#expenseView [data-expense-tab="people"]');
+  if(people&&!q('#expenseSettlementTab')){
+   const b=document.createElement('button');b.id='expenseSettlementTab';b.type='button';b.dataset.expenseTab='settlement';b.textContent='分帳結果';people.before(b);
+   b.onclick=()=>{expenseTab='settlement';renderExpenses()};
+  }
+  const person=q('#expensePeoplePanel');
+  if(person&&!q('#expenseSettlementPanel')){
+   const box=document.createElement('section');box.id='expenseSettlementPanel';box.className='expense-panel';
+   box.innerHTML='<div class="expense-section-copy"><h3>分帳結果</h3><p>依已確認且分帳完整的帳目換算新台幣。</p></div><div id="expenseSettlementBody"></div>';person.before(box);
+  }
+  const bookings=q('#expenseBookingsPanel');
+  if(bookings&&!q('#expenseMinePanel')){
+   const box=document.createElement('section');box.id='expenseMinePanel';box.className='expense-mine-inline';box.hidden=true;box.setAttribute('role','region');box.setAttribute('aria-label','我的花費明細');
+   box.innerHTML='<div class="expense-section-copy"><h3>我的花費明細</h3><p>已確認、已分帳且應由你負擔的明細。</p></div><div id="expenseMineBody"></div>';q('#expenseStats')?.insertAdjacentElement('afterend',box);
+  }
+ }
+ function drawSettlement(){
+  const box=q('#expenseSettlementBody');if(!box)return;
+  const t=tally(),names=new Map(t.a.map(x=>[x.id,x.name])),missing=t.unassigned+t.payerMissing+t.rateMissing;
+  const note=missing?'<p class="settle-alert">尚未納入 '+missing+' 筆：未完成分帳 '+t.unassigned+'、付款人缺漏 '+t.payerMissing+'、匯率缺漏 '+t.rateMissing+'。以下為試算結果。</p>':'';
+  const moves=t.moves.map(x=>'<div class="settle-row"><span>'+html(names.get(x.from))+' → '+html(names.get(x.to))+'</span><b>'+ntd(x.amount)+'</b></div>').join('')||'<p class="settle-empty">目前沒有需要轉帳的差額。</p>';
+  const people=t.a.map(x=>'<div class="settle-row"><div><strong>'+html(x.name)+'</strong><small>已支付 '+ntd(x.paid)+' · 應負擔 '+ntd(x.share)+'</small></div><b>'+(x.net>0?'應收 ':x.net<0?'應付 ':'結清 ')+ntd(Math.abs(x.net))+'</b></div>').join('')||'<p class="settle-empty">尚無分帳人員。</p>';
+  box.innerHTML='<p class="settle-status">已納入 '+t.included+' 筆帳目</p>'+note+
+   '<section class="settle-box"><h3>建議轉帳</h3><p>計算實付與分攤差額，盡量減少轉帳次數。</p>'+moves+'</section>'+
+   '<section class="settle-box"><h3>每個人的花費</h3><p>實付、應負擔與應收付淨額。</p>'+people+'</section>';
+ }
+ function drawMine(){
+  const box=q('#expenseMineBody');if(!box)return;
+  const me=expenseCurrentPerson();if(!me){box.innerHTML='<p class="settle-empty">請先設定「我的身分」。</p>';return}
+  const ids=new Set(members().map(x=>x.id));
+  const list=rows().map(e=>{
+   const splits=validSplits(e,ids),s=splits?.find(x=>String(x.personId)===String(me.id));
+   return s&&Number(s.shareAmount)>0?{e,share:Number(s.shareAmount)}:null;
+  }).filter(Boolean).sort((a,b)=>String(b.e.expenseDate||'').localeCompare(String(a.e.expenseDate||'')));
+  const subtotal=list.map(x=>({amount:x.share,currency:x.e.currency,entryType:x.e.entryType}));
+  const items=list.map(({e,share})=>'<div class="settle-row"><div><small>'+html(EXPENSE_CATEGORY_LABELS[e.category]||e.category||'其他')+' · '+html(e.expenseDate||'')+'</small><strong>'+html(e.title||'花費')+'</strong><small>付款人：'+html(expensePersonName(e.paidByPersonId))+'</small></div><div class="settle-amt"><b>'+html(expenseFxMoney([{amount:share,currency:e.currency,entryType:e.entryType}]))+'</b><small>'+html(expenseMoney(share,e.currency))+'</small></div></div>').join('')||'<p class="settle-empty">目前沒有你的已分帳花費。</p>';
+  box.innerHTML='<div class="settle-total"><span>'+html(me.displayName)+' · '+list.length+' 筆</span><strong>'+html(expenseFxMoney(subtotal))+'</strong></div><section class="settle-box">'+items+'</section>';
+ }
+ let mineExpanded=false,mineTripId='';
+ const original=renderExpenses;
+ renderExpenses=function(){
+  const currentTrip=String(TRIP?.id||'');
+  if(currentTrip!==mineTripId){mineTripId=currentTrip;mineExpanded=false}
+  mount();original();
+  q('#expenseSettlementPanel')?.classList.toggle('active',expenseTab==='settlement');
+  const card=q('#expenseStats .expense-fx-card:last-child');
+  const section=q('#expenseMinePanel');
+  if(section){
+   const stats=q('#expenseStats');
+   if(stats&&section.previousElementSibling!==stats)stats.insertAdjacentElement('afterend',section);
+   section.hidden=!mineExpanded;
+   section.classList.toggle('expanded',mineExpanded);
+  }
+  if(card){
+   card.dataset.settlementLink='1';
+   card.tabIndex=0;card.setAttribute('role','button');
+   card.setAttribute('aria-controls','expenseMinePanel');
+   card.setAttribute('aria-expanded',String(mineExpanded));
+   card.setAttribute('aria-label',mineExpanded?'收合我的花費明細':'展開我的花費明細');
+   card.onclick=()=>{mineExpanded=!mineExpanded;renderExpenses()};
+   card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click()}};
+  }
+  const journey=q('#expenseStats .expense-fx-card:nth-child(2)');
+  if(journey){
+   const ongoing=rows().filter(e=>e.sourceType!=='reservation_email');
+   journey.hidden=ongoing.length===0;
+   journey.setAttribute('aria-label','旅途中支出 '+ongoing.length+' 筆');
+  }
+  const actions=q('#expenseView .expense-actions');
+  if(actions){
+   actions.hidden=Boolean(q('#addExpenseBtn')?.hidden&&q('#receiptExpenseBtn')?.hidden);
+  }
+  if(expenseTab==='settlement')drawSettlement();
+  if(mineExpanded)drawMine();
+ };
+ mount();
+})();</script><script id="travel-os-expense-weighted-script">/* Travel OS weighted expense share 2026-10-30 v1 */
+(()=>{
+if(window.__travelWeightedShareV1)return;window.__travelWeightedShareV1=true;
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const oldOpen=openExpenseEditor,oldEnsure=ensureExpenseEditor,oldEditor=travelEditor;
+const S={mode:'equal',weights:{}},w=id=>Math.min(99,Math.max(1,Math.trunc(Number(S.weights[id])||1)));
+const checked=()=>$$('#expenseSplitPeople input[type=checkbox]:checked').map(x=>x.value);
+function defaults(){
+ const d=TRIP?.settings?.expenseSplitDefaults?.weights;if(!d||typeof d!=='object'||Array.isArray(d))return null;
+ const all=new Set(expensePeople().map(p=>String(p.id))),v={};
+ for(const [id,n]of Object.entries(d))if(all.has(id)&&Number.isInteger(Number(n))&&Number(n)>=1&&Number(n)<=99)v[id]=Number(n);
+ return Object.keys(v).length?v:null;
+}
+function fromPercent(splits){
+ const values=splits.map(x=>Number(x.sharePercent)>0?Number(x.sharePercent):0);
+ for(let total=splits.length;total<=Math.min(990,splits.length*99);total++){
+  const r=values.map(p=>Math.round(p*total/100));
+  if(r.every((n,i)=>n>=1&&n<=99&&Math.abs(n*100/total-values[i])<.015)&&r.reduce((a,b)=>a+b,0)===total)
+   return Object.fromEntries(splits.map((x,i)=>[String(x.personId),r[i]]));
+ }
+ return Object.fromEntries(splits.map((x,i)=>[String(x.personId),Math.min(99,Math.max(1,Math.round(values[i])))]));
+}
+function moneyInfo(){
+ const el=$('#expenseAmount'),a=Number(el?.value),cur=String($('#expenseCurrency')?.value||'').trim().toUpperCase();
+ if(!el?.value||!Number.isFinite(a)||a<0)return null;
+ const dec=['TWD','ISK','JPY','KRW','VND'].includes(cur)?0:2;
+ return{cur,dec,factor:10**dec,units:Math.round(a*10**dec)};
+}
+function showMoney(value,info){
+ try{return new Intl.NumberFormat('zh-TW',{style:'currency',currency:info.cur,minimumFractionDigits:info.dec,maximumFractionDigits:info.dec}).format(value)}
+ catch{return info.cur+' '+Number(value).toFixed(info.dec)}
+}
+function calcPreview(ids,weights,info){
+ if(!info)return{};
+ const total=ids.reduce((z,id)=>z+weights[id],0);
+ const parts=ids.map((id,i)=>{const raw=info.units*weights[id]/total;return{id,i,n:Math.floor(raw),frac:raw-Math.floor(raw)}});
+ const left=info.units-parts.reduce((z,x)=>z+x.n,0);
+ [...parts].sort((a,b)=>b.frac-a.frac||a.i-b.i).slice(0,left).forEach(x=>x.n++);
+ return Object.fromEntries(parts.map(x=>[x.id,showMoney(x.n/info.factor,info)]));
+}
+function paint(){
+ const field=$('#expenseEditSheet .expense-split-fieldset'),list=$('#expenseSplitPeople');if(!field||!list)return;
+ field.dataset.weightMode=S.mode;
+ for(const mode of ['equal','weighted']){
+  const b=$('#expenseSplitMode_'+mode);if(b){b.classList.toggle('active',S.mode===mode);b.setAttribute('aria-pressed',String(S.mode===mode))}
+ }
+ const ids=checked(),weights=Object.fromEntries(ids.map(id=>[id,S.mode==='weighted'?w(id):1])),total=ids.reduce((z,id)=>z+weights[id],0),info=moneyInfo();
+ const amounts=total?calcPreview(ids,weights,info):{};
+ list.querySelectorAll('input[type=checkbox]').forEach(box=>{
+  const id=box.value,label=box.closest('label');if(!label)return;
+  label.classList.toggle('weighted-checked',box.checked);
+  const count=label.querySelector('[data-weight-count]'),note=label.querySelector('[data-weight-note]'),minus=label.querySelector('[data-weight-dir="-1"]');
+  if(count)count.textContent=w(id)+' 份';if(minus)minus.disabled=w(id)<=1;
+  if(note)note.textContent=box.checked&&S.mode==='weighted'&&total?weights[id]+'/'+total+' · '+(100*weights[id]/total).toFixed(1)+'%'+(info?' · '+amounts[id]:''):'';
+ });
+ const sum=$('#expenseSplitSummary');if(sum)sum.textContent=!total?'至少勾選一位分帳人':S.mode==='weighted'?'合計 '+total+' 份'+(info?' · '+showMoney(info.units/info.factor,info):''):'已選 '+ids.length+' 人，平均分攤';
+ const apply=$('#expenseApplySplitPreset');if(apply){apply.disabled=!defaults();apply.textContent=defaults()?'套用旅程預設':'尚無旅程預設'}
+ const save=$('#expenseSaveSplitPreset');if(save)save.hidden=S.mode!=='weighted';
+}
+function install(){
+ const field=$('#expenseEditSheet .expense-split-fieldset'),list=$('#expenseSplitPeople');
+ if(!field||!list||$('#expenseSplitMode_equal'))return;
+ field.querySelector('legend').textContent='應分帳人';
+ const modes=document.createElement('div');modes.className='weighted-mode-switch';
+ modes.innerHTML='<button type="button" id="expenseSplitMode_equal" data-mode="equal">平均分攤</button><button type="button" id="expenseSplitMode_weighted" data-mode="weighted">依份數分攤</button>';
+ list.before(modes);
+ const summary=document.createElement('p');summary.id='expenseSplitSummary';summary.className='weighted-summary';field.append(summary);
+ const actions=document.createElement('div');actions.className='weighted-presets';
+ actions.innerHTML='<button type="button" id="expenseApplySplitPreset">套用旅程預設</button><button type="button" id="expenseSaveSplitPreset">儲存為旅程預設</button>';field.append(actions);
+ const message=document.createElement('p');message.id='expenseSplitPresetStatus';message.className='weighted-preset-status';message.setAttribute('role','status');field.append(message);
+ const splitControls=document.createElement('div');splitControls.className='expense-split-controls';
+ [...field.children].filter(el=>el.tagName!=='LEGEND').forEach(el=>splitControls.append(el));field.append(splitControls);
+ modes.onclick=e=>{const b=e.target.closest('button[data-mode]');if(b){S.mode=b.dataset.mode;message.textContent='';paint()}};
+ list.addEventListener('change',e=>{if(e.target.matches('input[type=checkbox]'))paint()});
+ list.addEventListener('click',e=>{const b=e.target.closest('button[data-step]');if(!b)return;
+  e.preventDefault();e.stopPropagation();const id=b.closest('label')?.querySelector('input[type=checkbox]')?.value;if(!id)return;
+  S.weights[id]=Math.min(99,Math.max(1,w(id)+Number(b.dataset.step)));paint()});
+ $('#expenseAmount')?.addEventListener('input',paint);$('#expenseCurrency')?.addEventListener('input',paint);
+ $('#expenseApplySplitPreset').onclick=()=>{const d=defaults();if(!d)return;
+  list.querySelectorAll('input[type=checkbox]').forEach(b=>b.checked=Object.prototype.hasOwnProperty.call(d,b.value));
+  S.mode='weighted';S.weights={...d};message.textContent='已套用旅程預設，本筆仍可單獨調整。';paint()};
+ $('#expenseSaveSplitPreset').onclick=async()=>{
+  const ids=checked();if(S.mode!=='weighted'||!ids.length){message.textContent='請先選擇有效的份數。';return}
+  const weights=Object.fromEntries(ids.map(id=>[id,w(id)])),button=$('#expenseSaveSplitPreset'),tripId=TRIP?.id;
+  button.disabled=true;message.textContent='正在儲存旅程預設…';
+  try{const result=await travelEditor('set_expense_split_defaults',{weights});
+   if(result?.error||!result?.ok)throw new Error(result?.error||'儲存失敗');
+   if(TRIP?.id===tripId)TRIP.settings={...(TRIP.settings||{}),expenseSplitDefaults:result.defaults};
+   message.textContent='已儲存，下次新增花費將自動套用。';
+  }catch(err){message.textContent='儲存失敗：'+(err?.code||err?.message||'網路錯誤')}
+  finally{button.disabled=false;paint()}
+ };
+}
+function initialize(row,prefill){
+ const list=$('#expenseSplitPeople');if(!list)return;
+ const src=row||prefill||{},splits=Array.isArray(src.splits)?src.splits:[];
+ S.mode='equal';S.weights={};
+ if(splits.length&&splits.some(s=>s.splitMode==='percent')){
+  S.mode='weighted';S.weights=fromPercent(splits);
+ }else if(splits.length&&splits.some(s=>s.splitMode==='amount')){
+  S.mode='weighted';S.weights=fromPercent(splits.map(s=>({...s,sharePercent:src.amount?Number(s.shareAmount)*100/Number(src.amount):0})));
+ }else if(!row&&!splits.length&&defaults()){
+  const d=defaults();S.mode='weighted';S.weights={...d};
+  list.querySelectorAll('input[type=checkbox]').forEach(b=>b.checked=Object.prototype.hasOwnProperty.call(d,b.value));
+ }
+ list.querySelectorAll('input[type=checkbox]').forEach(box=>{
+  const label=box.closest('label');if(!label)return;S.weights[box.value]=w(box.value);
+  const ctr=document.createElement('span');ctr.className='weighted-stepper';
+  ctr.innerHTML='<button type="button" data-step="-1" aria-label="減少份數">−</button><strong data-weight-count>1 份</strong><button type="button" data-step="1" aria-label="增加份數">＋</button>';
+  const note=document.createElement('small');note.className='weighted-person-note';note.setAttribute('data-weight-note','');label.append(ctr,note);
+ });
+ const msg=$('#expenseSplitPresetStatus');if(msg)msg.textContent='';
+ paint();
+}
+ensureExpenseEditor=function(...args){const r=oldEnsure.apply(this,args);install();return r};
+openExpenseEditor=function(row=null,prefill={}){const r=oldOpen.call(this,row,prefill);
+ if($('#expenseEditSheet')?.classList.contains('show'))initialize(row,prefill);return r};
+travelEditor=async function(action,body={}){
+ if(action==='save_expense'&&body?.expense&&$('#expenseEditSheet')?.classList.contains('show')&&S.mode==='weighted'){
+  const ids=checked(),total=ids.reduce((z,id)=>z+w(id),0);if(!total)throw new Error('請選擇有效分帳份數');
+  const amounts={};let done=0;
+  ids.forEach((id,i)=>{const pct=i===ids.length-1?100-done:Number((100*w(id)/total).toFixed(8));amounts[id]=Number(pct.toFixed(8));done+=amounts[id]});
+  body={...body,expense:{...body.expense,splitMode:'percent',splitPersonIds:ids,splitAmounts:amounts}};
+ }
+ return oldEditor.call(this,action,body);
+};
+})();</script></body>
 </html>

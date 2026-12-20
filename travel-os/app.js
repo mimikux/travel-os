@@ -22,7 +22,7 @@ let authorizedTrips=[];
 let activeRouteGroupId='all', routeGroupTripSlug='';
 
 const APP_NAME="Matt's Travel OS";
-const APP_VERSION='1.5.27';
+const APP_VERSION='1.6.25';
 
 const titles={today:'行程',map:'旅程地圖',booking:'預訂',expense:'花費',checklist:'清單',more:'更多'};
 const typeLabel={flight:'航班',car:'租車',spot:'景點',shop:'補給',stay:'住宿',drive:'移動',food:'餐食',tour:'TOUR',plan:'備案'};
@@ -172,6 +172,7 @@ async function fetchWeatherForDay(dayIndex){
       location:loc,
       date:d.date,
       hours:displayHours,
+      allHours:hours,
       noon,
       sunrise:json.daily.sunrise?.[dayIndexInApi],
       sunset:json.daily.sunset?.[dayIndexInApi],
@@ -363,7 +364,9 @@ const TRIP_THEMES={
   forest:{name:'Forest',desc:'鼠尾草綠 × 深森林綠'},
   sakura:{name:'Sakura',desc:'淡粉米 × 酒紅'},
   lavender:{name:'Lavender',desc:'淡灰紫 × 深紫灰'},
-  slate:{name:'Slate',desc:'冷灰 × 深藍灰'}
+  slate:{name:'Slate',desc:'冷灰 × 深藍灰'},
+  ocean:{name:'Ocean',desc:'海洋青 × 深藍綠'},
+  sunset:{name:'Sunset',desc:'暖陶橘 × 焦糖棕'}
 };
 function suggestTripTheme(title=''){
   const s=String(title).toLowerCase();
@@ -382,7 +385,7 @@ function applyTripTheme(theme){
   const key=TRIP_THEMES[theme]?theme:'earth';
   document.documentElement.dataset.tripTheme=key;
   const meta=document.querySelector('meta[name="theme-color"]');
-  const color={ice:'#173b5d',earth:'#5b4630',forest:'#204b3a',sakura:'#70404a',lavender:'#51445f',slate:'#33485a'}[key];
+  const color={ice:'#23465B',earth:'#584330',forest:'#2D5039',sakura:'#653E4C',lavender:'#50456A',slate:'#334556',ocean:'#27545A',sunset:'#654639'}[key];
   if(meta&&color)meta.setAttribute('content',color);
 }
 function currentTripTitle(){return TRIP?.title||'Travel OS'}
@@ -467,6 +470,7 @@ function showView(name){
   if(name==='today') requestAnimationFrame(updateHeroCollapse);
   if(name==='expense'){
     renderExpenses();
+    batchLoad(true).catch(()=>{});
     if(cloudLoaded&&cloudSyncState==='synced'&&!TRIP?.currentPersonId){
       setTimeout(()=>{if(cloudLoaded&&cloudSyncState==='synced'&&!TRIP?.currentPersonId)openExpenseIdentitySheet('expense')},120);
     }
@@ -1109,7 +1113,7 @@ function renderTimelineBookingCard(b,idx,n){
     ${code}
     ${b.alert?`<div class="alert-box">⚠️ ${escapeHtml(b.alert)}</div>`:''}
     ${b.notice?`<div class="notice">${escapeHtml(b.notice)}</div>`:''}
-    <div class="booking-detail-panel timeline-booking-detail"><div class="booking-detail-grid">${rows}</div>${amenities}${tips}${source}</div>
+    <div class="booking-detail-panel timeline-booking-detail"><div class="booking-detail-grid">${rows}</div>${amenities}${hotelConfirmationHtml(b)}${tips}${source}</div>
   </article>`;
 }
 function renderLinkedBookings(event,dayIndex,eventIndex,dateString=''){
@@ -1290,7 +1294,8 @@ function renderTimelineEvent(e,eventIndex,d,dayIndex){
     const statusUrl=flightStatusUrl(e,d.date);
     if(statusUrl)actionButton='<button class="mini-btn flight-status-btn" type="button" onclick="event.stopPropagation();openFlightStatus('+dayIndex+','+eventIndex+')">航班動態 ↗</button>';
   }else if(hasNavigationTarget(e)){
-    actionButton='<button class="mini-btn" onclick="event.stopPropagation();openMapsEvent('+dayIndex+','+eventIndex+')">導航</button>';
+    actionButton='<button class="mini-btn" onclick="event.stopPropagation();openPlaceEvent('+dayIndex+','+eventIndex+')">開啟景點</button>'+
+      '<button class="mini-btn" onclick="event.stopPropagation();openMapsEvent('+dayIndex+','+eventIndex+')">導航</button>';
   }
   return `<div class="timeline-item" data-event-index="${eventIndex}">
     <div class="timeline-dot" aria-hidden="true"></div>
@@ -1411,7 +1416,7 @@ function renderTonightBookingPanel(b,idx,n){
   const alertHtml=b.alert?`<div class="alert-box">⚠️ ${escapeHtml(b.alert)}</div>`:'';
   const notice=b.notice?`<div class="notice">${escapeHtml(b.notice)}</div>`:'';
   const code=b.code?`<div class="booking-code"><div><small>CONFIRMATION</small><strong id="today-code-${idx}">${escapeHtml(maskCode(b.code,b.secret))}</strong></div><button class="reveal-btn" onclick="event.stopPropagation();toggleTodayCode(${idx})">顯示</button></div>`:'';
-  return `<div class="booking-detail-panel stay-booking-panel"><div class="stay-booking-summary"><strong>BOOKING ${n} · ${escapeHtml(b.provider||'')}</strong><span>${escapeHtml(b.dates||'')}</span><span>${escapeHtml(b.meta||'')}</span></div>${code}${alertHtml}${notice}<div class="booking-detail-grid">${rows}</div>${amenities}${tips}${source}</div>`;
+  return `<div class="booking-detail-panel stay-booking-panel"><div class="stay-booking-summary"><strong>BOOKING ${n} · ${escapeHtml(b.provider||'')}</strong><span>${escapeHtml(b.dates||'')}</span><span>${escapeHtml(b.meta||'')}</span></div>${code}${alertHtml}${notice}<div class="booking-detail-grid">${rows}</div>${amenities}${hotelConfirmationHtml(b)}${tips}${source}</div>`;
 }
 function renderTonightBooking(stay){
   const linked=tonightBookings(stay);
@@ -1547,12 +1552,156 @@ async function saveDayNoteEditor(e){
   }
 }
 
+
+/* Travel OS V1.6.9 — four compact, accessible cycling hero metrics. */
+const HERO_METRIC_STATE={drive:0,solar:0,weather:0,temp:0};
+let HERO_METRIC_WEATHER=null;
+let HERO_METRIC_WEATHER_DAY=-1;
+
+function heroIcon(name){
+const paths={
+car:'<path d="M5.3 12.8 6.2 9.6 7.7 6.2h8.6l1.5 3.4.9 3.2v5.6H5.3z"/><path d="M7.4 10.5h9.2l-1.1-2.6h-7zM5.3 12.3H3.6v2M18.7 12.3h1.7v2M7.4 15.1h2.2m4.8 0h2.2m-6.1 2.1h3M7.5 18.4V20m9-1.6V20"/>',
+carClock:'<path d="m3.4 13.3.9-3 1.3-2.5h7.1l1.2 2.5.6 3v3.8H3.4z"/><path d="M5.1 11.1h7.5l-.9-1.7H6zM3.4 12.5H2v1.9m3.1.9h2m-1.9 2v1.2"/><circle cx="17.4" cy="16.2" r="4.9"/><path d="M17.4 13.2v3l2 1.2"/>',
+sunrise:'<path d="M2.5 18h13M5.5 18a4.5 4.5 0 0 1 9 0M9.5 7v2M3.7 11.5l1.4 1.4M15.3 11.5l-1.4 1.4"/><path d="M20 18V7m-3 3 3-3 3 3"/>',
+sunset:'<path d="M2.5 18h13M5.5 18a4.5 4.5 0 0 1 9 0M9.5 7v2M3.7 11.5l1.4 1.4M15.3 11.5l-1.4 1.4"/><path d="M20 7v11m-3-3 3 3 3-3"/>',
+clear:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
+cloud:'<path d="M6 18h11a4 4 0 0 0 .3-8A6 6 0 0 0 6 11a3.5 3.5 0 0 0 0 7z"/>',
+rain:'<path d="M6 15h11a4 4 0 0 0 .3-8A6 6 0 0 0 6 8a3.5 3.5 0 0 0 0 7zm3 3-1 3m6-3-1 3m6-3-1 3"/>',
+snow:'<path d="M6 15h11a4 4 0 0 0 .3-8A6 6 0 0 0 6 8a3.5 3.5 0 0 0 0 7zM9 18v4m-2-2h4m6-2v4m-2-2h4"/>',
+drop:'<path d="M12 3c-2.6 4-6 8-6 11.5a6 6 0 0 0 12 0C18 11 14.6 7 12 3z"/>',
+temp:'<path d="M9 13V6a3 3 0 0 1 6 0v7a5 5 0 1 1-6 0zM12 9v8"/><circle cx="12" cy="17" r="1.5"/>',
+feels:'<path d="M3 8h13a3 3 0 1 0-3-3M2.5 12.5h17.5a2.5 2.5 0 1 1-2.5 2.5M4 17h8a3 3 0 1 1-3 3"/>',
+moon:'<path d="M17.7 3.7A8.5 8.5 0 1 0 20 18a8.6 8.6 0 0 1-2.3-14.3z"/>',
+unknown:'<path d="M6 18h11a4 4 0 0 0 .3-8A6 6 0 0 0 6 11a3.5 3.5 0 0 0 0 7zM12 11v3m0 2v.2"/>'
+};return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||paths.unknown)+'</svg>';
+}
+function heroMoonIcon(date){
+ const dt=new Date(String(date||'')+'T12:00:00Z');
+ const synodic=29.530588853;
+ const age=(((dt.getTime()-Date.UTC(2000,0,6,18,14))/86400000)%synodic+synodic)%synodic;
+ const phase=age/synodic;
+ const lit=(1-Math.cos(phase*2*Math.PI))/2;
+ const base='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+ if(!Number.isFinite(lit)||lit<.055)return base+'<circle cx="12" cy="12" r="8.5"/></svg>';
+ if(lit>.945)return base+'<circle cx="12" cy="12" r="8.5" fill="currentColor"/></svg>';
+ const waxing=phase<.5;
+ const sweep=waxing?1:0;
+ const x=12+(waxing?1:-1)*(0.5-lit)*17;
+ const illuminated='M12 3.5 A8.5 8.5 0 0 '+sweep+' 12 20.5 Q'+x.toFixed(2)+' 12 12 3.5 Z';
+ return base+'<circle cx="12" cy="12" r="8.5"/><path d="'+illuminated+'" fill="currentColor" stroke="none"/></svg>';
+}
+
+function heroWeatherIcon(code){return heroIcon({sun:'clear',cloud:'cloud',rain:'rain',snow:'snow'}[wmoType(code)]||'unknown')}
+
+function heroMetricMoon(dateString){
+  const dt=new Date(String(dateString||'')+'T12:00:00Z');
+  if(!Number.isFinite(dt.getTime())) return {symbol:'🌙',name:'月相',lunar:'農曆—'};
+  const synodic=29.530588853, elapsed=(dt.getTime()-Date.UTC(2000,0,6,18,14))/86400000;
+  const age=((elapsed%synodic)+synodic)%synodic;
+  const idx=Math.round(age/synodic*8)%8;
+  const symbols=['🌑','🌒','🌓','🌔','🌕','🌖','🌗','🌘'];
+  const names=['新月','眉月','上弦月','盈凸月','滿月','虧凸月','下弦月','殘月'];
+  let lunar='農曆—';
+  try{
+    const parts=new Intl.DateTimeFormat('zh-TW-u-ca-chinese',{day:'numeric',timeZone:'UTC'}).formatToParts(dt);
+    const n=Number(parts.find(x=>x.type==='day')?.value);
+    const days=['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+    if(n>=1&&n<=30)lunar='農曆'+days[n-1];
+  }catch(_){}
+  return {symbol:symbols[idx],name:names[idx],lunar};
+}
+function heroMetricLocalClock(){
+  try{
+    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:TRIP?.timezone||'UTC',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    const get=k=>parts.find(x=>x.type===k)?.value||'';
+    return {date:get('year')+'-'+get('month')+'-'+get('day'),hour:Number(get('hour'))};
+  }catch(_){return {date:'',hour:-1}}
+}
+function heroMetricWeatherNextHour(day,w){
+  if(!w?.available)return null;
+  const clock=heroMetricLocalClock();
+  if(day?.date!==clock.date||clock.hour<0||clock.hour>=23)return null;
+  const next=String(clock.hour+1).padStart(2,'0')+':00';
+  return (w.allHours||w.hours||[]).find(h=>h.time===next)||null;
+}
+function heroMetricUpdateTile(which,icon,value,label,index,total){
+  const tile=qs('#heroMetric'+which);
+  if(!tile)return;
+  const iconEl=tile.querySelector('.hero-metric-icon');
+  if(iconEl)iconEl.innerHTML=icon||'';
+  const valueEl=tile.querySelector('.hero-metric-value');
+  if(valueEl)valueEl.textContent=String(value??'—');
+  const labelEl=tile.querySelector('.hero-metric-label');
+  if(labelEl)labelEl.textContent=label;
+  const dots=tile.querySelector('.hero-metric-pips');
+  if(dots)dots.innerHTML=Array.from({length:total},(_,i)=>'<span class="'+(i===index?'active':'')+'"></span>').join('');
+  const metricName=({Drive:['駕車里程','駕車時間'],Solar:['日出','日落','月相'],Weather:['天氣','全天降雨機率'],Temp:['氣溫','體感溫度']}[which]||[])[index]||label;
+  tile.setAttribute('aria-label',metricName+' '+String(value??'—')+'，點按切換'+(which==='Weather'||which==='Temp'?'，長按查看詳細天氣':''));
+}
+function renderHeroMetrics(){
+  if(!qs('#heroMetricDrive')||!TRIP?.days?.length)return;
+  const day=currentDay(), weather=HERO_METRIC_WEATHER_DAY===selectedDay?HERO_METRIC_WEATHER:null;
+  const index=HERO_METRIC_STATE.drive;
+  const km=qs('#todayKm')?.textContent?.trim()||'—';
+  const drive=qs('#todayDrive')?.textContent?.trim()||'—';
+  heroMetricUpdateTile('Drive',heroIcon(index?'carClock':'car'),index?drive:km,'',index,2);
+  const solar=HERO_METRIC_STATE.solar;
+  if(solar===0)heroMetricUpdateTile('Solar',heroIcon('sunrise'),qs('#todaySunrise')?.textContent||'--:--','',solar,3);
+  else if(solar===1)heroMetricUpdateTile('Solar',heroIcon('sunset'),qs('#todaySunset')?.textContent||'--:--','',solar,3);
+  else{
+    const moon=heroMetricMoon(day.date);
+    heroMetricUpdateTile('Solar',heroMoonIcon(day.date),moon.lunar,'',solar,3);
+  }
+  const type=HERO_METRIC_STATE.weather;
+  const noon=weather?.available?(weather.noon||weather.hours?.[0]):null;
+  if(type===0){
+    heroMetricUpdateTile('Weather',noon?heroWeatherIcon(noon.code):heroIcon('unknown'),noon?wmoLabel(noon.code):weather?.available===false?'待預報':'—', '',0,2);
+  }else if(type===1){
+    const pct=weather?.available&&Number.isFinite(Number(weather.rainMax))?Math.round(Number(weather.rainMax))+'%':'—';
+    heroMetricUpdateTile('Weather',heroIcon('drop'),pct,'',1,2);
+  }
+  const tempType=HERO_METRIC_STATE.temp;
+  const n=tempType?noon?.feels:noon?.temp;
+  heroMetricUpdateTile('Temp',heroIcon(tempType?'feels':'temp'),Number.isFinite(Number(n))&&n!==undefined&&n!==null?Math.round(Number(n))+'°C':'—',tempType?'體感':'',tempType,2);
+}
+function setupHeroMetricInteractions(){
+  const pairs=[['Drive','drive'],['Solar','solar'],['Weather','weather'],['Temp','temp']];
+  pairs.forEach(([name,key])=>{
+    const btn=qs('#heroMetric'+name);
+    if(!btn)return;
+    let holdTimer=0,held=false,ignoreClickUntil=0,startX=0,startY=0;
+    const cancel=()=>{if(holdTimer){clearTimeout(holdTimer);holdTimer=0}};
+    if(name==='Weather'||name==='Temp'){
+      btn.addEventListener('pointerdown',event=>{
+        cancel();
+        if(event.pointerType==='mouse'&&event.button!==0)return;
+        held=false;startX=event.clientX;startY=event.clientY;
+        holdTimer=setTimeout(()=>{holdTimer=0;held=true;ignoreClickUntil=Date.now()+850;openWeatherSheet()},560);
+      });
+      btn.addEventListener('pointermove',event=>{if(Math.abs(event.clientX-startX)>12||Math.abs(event.clientY-startY)>12)cancel()});
+      ['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(type=>btn.addEventListener(type,cancel));
+      btn.addEventListener('contextmenu',event=>{event.preventDefault();cancel();if(Date.now()>ignoreClickUntil)openWeatherSheet();held=true;ignoreClickUntil=Date.now()+850});
+    }
+    btn.addEventListener('click',event=>{
+      if(held||Date.now()<ignoreClickUntil){event.preventDefault();held=false;return}
+      HERO_METRIC_STATE[key]=(HERO_METRIC_STATE[key]+1)%(key==='solar'?3:2);
+      renderHeroMetrics();
+    });
+  });
+  const sources=['#todayKm','#todayDrive','#todaySunrise','#todaySunset'].map(qs).filter(Boolean);
+  if(typeof MutationObserver!=='undefined'&&sources.length){
+    const obs=new MutationObserver(()=>renderHeroMetrics());
+    sources.forEach(node=>obs.observe(node,{childList:true,characterData:true,subtree:true}));
+  }
+  renderHeroMetrics();
+}
+
 function renderToday(){
   const d=currentDay();
   const dayIndex=selectedDay;
   const ui=dayUi(d);
   const context=dayContext(d.date);
-  const weekday=d.date?new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'UTC'}).format(new Date(d.date+'T00:00:00Z')).toUpperCase():'';
+  const weekday=d.date?new Intl.DateTimeFormat('zh-TW',{weekday:'long',timeZone:'UTC'}).format(new Date(d.date+'T12:00:00Z')):'';
   qs('#heroDay').textContent=`${d.label} · ${String(d.date||'').slice(5).replace('-','/')} ${weekday}`.trim();
   qs('#heroTitle').textContent=derivedDayTitle(d,dayIndex);
   const rel=qs('#heroRelativeLabel');
@@ -1574,6 +1723,7 @@ function renderToday(){
   qs('#todaySunset').textContent=sun.sunset;
   qs('#weatherTemp').textContent='--°';
   qs('#weatherLabel').textContent='讀取中';
+  HERO_METRIC_WEATHER=null;HERO_METRIC_WEATHER_DAY=-1;
   renderDayNote(d);
   const weatherIcon=qs('#weatherIconWrap');
   if(weatherIcon) weatherIcon.innerHTML=iconSVG('weatherUnknown');
@@ -1608,12 +1758,14 @@ function renderToday(){
   decorateTimelineEditor();
   refreshTodayRouteStats(dayIndex);
   refreshHeroWeather(dayIndex);
+  renderHeroMetrics();
 }
 
 async function refreshHeroWeather(dayIndex){
   try{
     const w=demoMode?demoWeatherForDay(dayIndex):await fetchWeatherForDay(dayIndex);
     if(selectedDay!==dayIndex) return;
+    HERO_METRIC_WEATHER=w;HERO_METRIC_WEATHER_DAY=dayIndex;renderHeroMetrics();
     if(!w.available){
       qs('#weatherTemp').textContent='--°';
       qs('#weatherLabel').textContent='待預報';
@@ -1630,6 +1782,7 @@ async function refreshHeroWeather(dayIndex){
   }catch(err){
     if(selectedDay!==dayIndex) return;
     console.warn('Weather unavailable',err);
+    HERO_METRIC_WEATHER=null;HERO_METRIC_WEATHER_DAY=-1;renderHeroMetrics();
     qs('#weatherTemp').textContent='--°';
     qs('#weatherLabel').textContent='暫無資料';
     const icon=qs('#weatherIconWrap');
@@ -1645,6 +1798,16 @@ function openMapsEvent(dayIndex,eventIndex){
   if(!destination) return;
   const url=`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
   window.open(url,'_blank','noopener');
+}
+
+function openPlaceEvent(dayIndex,eventIndex){
+  const e=TRIP.days[dayIndex]?.events[eventIndex];
+  if(!e) return;
+  const saved=String(e.googleMapsResolvedUrl||e.googleMapsUrl||'').trim();
+  const coord=validCoord(e)?`${e.lat},${e.lng}`:'';
+  const query=String(e.navQuery||e.address||coord||e.title||'').trim();
+  const url=saved||(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`);
+  if(url) window.open(url,'_blank','noopener');
 }
 
 function initMap(){
@@ -2875,13 +3038,34 @@ function togglePlay(){
   routeTimer=setInterval(()=>{v+=0.5;if(v>100){updateRouteAt(100);clearRouteTimer();return}updateRouteAt(v)},55);
 }
 
+
+function hotelConfirmationHtml(b){
+  if(b?.type!=='stay')return '';
+  const c=b._raw?.hotel_confirmation||{}, labels={unconfirmed:'尚未確認',waiting:'已寄信，等待回覆',confirmed:'飯店已確認',problem:'查無訂位／資料不符'}, colors={unconfirmed:'#777',waiting:'#b7791f',confirmed:'#168047',problem:'#c53030'};
+  const state=Object.hasOwn(labels,c.status)?c.status:'unconfirmed';
+  const edit=canEditTrip()?'<button type="button" class="filter-btn" data-hotel-confirm-id="'+escapeHtml(b.id)+'">編輯確認</button>':'';
+  const link=/^https:\/\/mail\.google\.com\//i.test(c.emailUrl||'')?'<a href="'+escapeHtml(c.emailUrl)+'" target="_blank" rel="noopener noreferrer">原始郵件</a>':'';
+  return '<div class="booking-detail-row" style="display:block;padding:8px 0"><strong>飯店端確認：<span style="color:'+colors[state]+'">'+labels[state]+'</span></strong> '+edit+(c.date?'<div>確認日期：'+escapeHtml(c.date)+'</div>':'')+(c.note?'<div style="white-space:pre-wrap">'+escapeHtml(c.note)+'</div>':'')+link+'</div>';
+}
+document.addEventListener('click',async e=>{
+  const btn=e.target.closest?.('[data-hotel-confirm-id]');if(!btn)return;
+  e.preventDefault();e.stopPropagation();if(!canEditTrip())return;
+  const b=(TRIP.bookings||[]).find(x=>String(x.id)===btn.dataset.hotelConfirmId);if(!b)return;
+  const c=b._raw?.hotel_confirmation||{};
+  const dialog=document.createElement('dialog');dialog.style.cssText='max-width:420px;width:90%;border:1px solid #aaa;border-radius:12px;padding:16px;background:var(--card,#fff);color:var(--text,#222)';
+  dialog.innerHTML='<form style="display:grid;gap:12px"><h3>飯店端預訂確認</h3><label>確認狀態<select name="state" style="width:100%"><option value="unconfirmed">尚未確認</option><option value="waiting">已寄信，等待回覆</option><option value="confirmed">飯店已確認</option><option value="problem">查無訂位／資料不符</option></select></label><label>最後確認日期<input name="date" type="date" style="width:100%"></label><label>確認備註<textarea name="note" rows="4" style="width:100%"></textarea></label><label>Gmail 原始郵件連結<input name="emailUrl" type="url" style="width:100%"></label><div role="status"></div><div style="display:flex;gap:8px"><button type="button" class="filter-btn" data-cancel>取消</button><button type="submit" class="filter-btn">儲存</button></div></form>';
+  document.body.append(dialog);const f=dialog.querySelector('form');f.elements.state.value=c.status||'unconfirmed';f.elements.date.value=c.date||'';f.elements.note.value=c.note||'';f.elements.emailUrl.value=c.emailUrl||'';
+  dialog.addEventListener('close',()=>dialog.remove());dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
+  f.onsubmit=async ev=>{ev.preventDefault();const save=f.querySelector('[type=submit]');save.disabled=true;try{await travelEditor('save_hotel_confirmation',{id:b.id,baseVersion:b.version,confirmation:{status:f.elements.state.value,date:f.elements.date.value,note:f.elements.note.value,emailUrl:f.elements.emailUrl.value}});dialog.close();await hydratePrivateCloudData();renderBookings();}catch(err){f.querySelector('[role=status]').textContent='儲存失敗：'+(err.code||err.message);save.disabled=false;}};
+  dialog.showModal();
+});
 function bookingDetailHtml(b,idx){
   const d=b.details||{};
   const rows=(d.rows||[]).map(([label,value])=>`<div class="booking-detail-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('');
   const amenities=(d.amenities||[]).length?`<div class="booking-detail-section"><div class="booking-detail-label">設備／包含</div><div class="amenity-chips">${d.amenities.map(x=>`<span>${x}</span>`).join('')}</div></div>`:'';
   const tips=(d.tips||[]).length?`<div class="booking-detail-section"><div class="booking-detail-label warn">注意事項</div><ul class="booking-tip-list">${d.tips.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:'';
   const source=d.source?`<div class="booking-detail-source">資料來源：${d.source}</div>`:'';
-  return `<div class="booking-detail-panel" id="booking-detail-${idx}" hidden><div class="booking-detail-grid">${rows}</div>${amenities}${tips}${source}</div>`;
+  return `<div class="booking-detail-panel" id="booking-detail-${idx}" hidden><div class="booking-detail-grid">${rows}</div>${amenities}${hotelConfirmationHtml(b)}${tips}${source}</div>`;
 }
 
 function renderBookings(){
@@ -2891,9 +3075,10 @@ function renderBookings(){
   const list=TRIP.bookings.map((b,idx)=>({b,idx})).filter(({b})=>
     (currentFilter==='all'||b.type===currentFilter)&&
     (!routeGroups().length||activeRouteGroupId==='all'||!b.routeGroupId||String(b.routeGroupId)===String(activeRouteGroupId)));
-  qs('#bookingList').innerHTML=list.map(({b,idx})=>`<article class="booking-card expandable-booking"><div class="booking-top"><div class="booking-icon" data-booking-type="${b.type}"></div><div><div class="booking-provider">${escapeHtml(b.provider||"")}${b.routeGroupId?'<span class="booking-group-badge">'+escapeHtml(routeGroupCode(b.routeGroupId))+'</span>':""}</div><h3>${escapeHtml(b.title||"")}</h3><div class="booking-dates">${escapeHtml(b.dates||'')}</div></div><div class="code-pill">${b.status==='confirmed'?'CONFIRMED':'PLAN'}</div></div><div class="booking-meta">${escapeHtml(b.meta||'')}</div>${(canEditTrip()&&routeGroups().length)?'<label class="booking-group-assignment"><span>預訂組別</span><select class="booking-group-select" data-booking-id="'+escapeHtml(b.id||'')+'" data-original-group="'+escapeHtml(b.routeGroupId||'')+'"><option value="">共同</option>'+routeGroups().map(g=>'<option value="'+escapeHtml(g.id)+'"'+(g.id===b.routeGroupId?' selected':'')+'>'+escapeHtml(g.name)+'</option>').join('')+'</select></label>':''}<div class="booking-code"><div><small>CONFIRMATION${b.secret?' / PIN':''}</small><strong id="code-${idx}">${maskCode(b.code,b.secret)}</strong></div><button class="reveal-btn" onclick="event.stopPropagation();toggleCode(${idx},'${b.code}','${b.secret||''}')">顯示</button></div>${b.alert?`<div class="alert-box">⚠️ ${b.alert}</div>`:''}<div class="notice">${b.notice}</div>${b.details?`<button class="booking-detail-toggle" id="booking-toggle-${idx}" onclick="event.stopPropagation();toggleBookingDetails(${idx})"><span>查看完整預訂細節</span><span class="detail-chevron">⌄</span></button>${bookingDetailHtml(b,idx)}`:''}</article>`).join('');
+  qs('#bookingList').innerHTML=list.map(({b,idx})=>`<article class="booking-card expandable-booking"><div class="booking-top"><div class="booking-icon" data-booking-type="${b.type}"></div><div><div class="booking-provider">${escapeHtml(b.provider||"")}${b.routeGroupId?'<span class="booking-group-badge">'+escapeHtml(routeGroupCode(b.routeGroupId))+'</span>':""}</div><h3>${escapeHtml(b.title||"")}</h3><div class="booking-dates">${escapeHtml(b.dates||'')}</div></div><div class="code-pill">${b.status==='confirmed'?'CONFIRMED':'PLAN'}</div></div><div class="booking-meta">${escapeHtml(b.meta||'')}</div>${(canEditTrip()&&routeGroups().length)?'<label class="booking-group-assignment"><span>預訂組別</span><select class="booking-group-select" data-booking-id="'+escapeHtml(b.id||'')+'" data-original-group="'+escapeHtml(b.routeGroupId||'')+'"><option value="">共同</option>'+routeGroups().map(g=>'<option value="'+escapeHtml(g.id)+'"'+(g.id===b.routeGroupId?' selected':'')+'>'+escapeHtml(g.name)+'</option>').join('')+'</select></label>':''}<div class="booking-code"><div><small>CONFIRMATION${b.secret?' / PIN':''}</small><strong id="code-${idx}">${maskCode(b.code,b.secret)}</strong></div><button class="reveal-btn" onclick="event.stopPropagation();toggleCode(${idx},'${b.code}','${b.secret||''}')">顯示</button></div>${b.alert?`<div class="alert-box">⚠️ ${b.alert}</div>`:''}<div class="notice" style="white-space:pre-line;overflow-wrap:anywhere">${escapeHtml(b.notice||'')}</div>${b.details?`<button class="booking-detail-toggle" id="booking-toggle-${idx}" onclick="event.stopPropagation();toggleBookingDetails(${idx})"><span>查看完整預訂細節</span><span class="detail-chevron">⌄</span></button>${bookingDetailHtml(b,idx)}`:''}</article>`).join('');
   renderBookingIcons();
   decorateBookingEditor(list);
+  const importBtn=qs('#prepImportButton');if(importBtn)importBtn.hidden=!canEditTrip()||demoMode;
   qs('#bookingList').querySelectorAll('.booking-group-select').forEach(el=>{
     el.onclick=e=>e.stopPropagation();
     el.onchange=async()=>{
@@ -3204,6 +3389,175 @@ function expenseTotalsText(rows=expenseRows()){
   if(!totals.length)return '—';
   return totals.map(([cur,amt])=>expenseMoney(amt,cur)).join(' · ');
 }
+
+const EXPENSE_FX_KEY='travelos_expense_fx_twd_open_v1';
+let expenseFxCacheInitialized=false,expenseFxRates=null,expenseFxUpdated=0,expenseFxNextUpdate=0;
+let expenseFxPending=null,expenseFxLastAttempt=0,expenseFxUnavailable=false;
+function expenseEnsureFxStats(){
+ const panel=qs('#expenseStats');
+ if(!panel||panel.dataset.fxStats==='1')return;
+ panel.dataset.fxStats='1';
+ panel.innerHTML=
+  '<div class="expense-fx-card"><div class="expense-fx-head"><small>事前預訂</small><span id="expenseBookedCount">0 筆</span></div><strong class="expense-fx-ntd" id="expenseBookedNtd">—</strong><div class="expense-fx-native" id="expenseBookedTotal">—</div></div>'
+ +'<div class="expense-fx-card"><div class="expense-fx-head"><small>旅途中</small><span id="expenseTripCount">0 筆</span></div><strong class="expense-fx-ntd" id="expenseTripNtd">—</strong><div class="expense-fx-native" id="expenseTripTotal">—</div></div>'
+ +'<div class="expense-fx-card"><div class="expense-fx-head"><small>我的花費（已分帳）</small><span id="expenseMineName">—</span></div><strong class="expense-fx-ntd" id="expenseMineNtd">—</strong><div class="expense-fx-native" id="expenseMineOriginal">—</div></div>';
+ if(!qs('#expenseFxInfo')){
+  const note=document.createElement('div');note.id='expenseFxInfo';note.className='expense-fx-info';
+  panel.insertAdjacentElement('afterend',note);
+ }
+ if(!qs('#expenseFxCss')){
+  const style=document.createElement('style');style.id='expenseFxCss';
+  style.textContent="\n.expense-stats .expense-fx-card{display:flex;flex-direction:column;gap:7px;min-width:0}\n.expense-fx-head{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;align-items:center}\n.expense-stats .expense-fx-head small{display:inline;margin:0;font-size:11px}\n.expense-fx-head span{font-size:10px;color:var(--muted);font-weight:600;white-space:nowrap}\n.expense-stats strong.expense-fx-ntd{\n display:block;text-align:right;color:var(--green);font-size:clamp(12px,2.4vw,18px);\n font-variant-numeric:tabular-nums;line-height:1.3;white-space:nowrap;letter-spacing:-.4px\n}\n.expense-fx-native{color:var(--muted);font-size:10px;line-height:1.35;\n overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;\n overflow-wrap:anywhere;min-height:12px\n}\n.expense-fx-info{margin:-2px 2px 12px;color:var(--muted);font-size:10px;line-height:1.5}\n.expense-fx-info a{color:var(--green2);text-underline-offset:2px}\n@media(max-width:430px){\n .expense-stats>div{padding:10px 7px}\n .expense-stats strong.expense-fx-ntd{font-size:12px;letter-spacing:-.5px}\n .expense-fx-head span{font-size:9px}\n}\n";
+  document.head.appendChild(style);
+ }
+}
+function expenseFxRestore(){
+ if(expenseFxCacheInitialized)return;
+ expenseFxCacheInitialized=true;
+ try{
+  const cache=JSON.parse(localStorage.getItem(EXPENSE_FX_KEY)||'null');
+  if(cache?.rates&&Number(cache.rates.TWD)===1&&cache.savedAt>0
+     &&Date.now()-cache.savedAt<7*24*3600000&&cache.updated>0){
+   expenseFxRates=cache.rates;
+   expenseFxUpdated=cache.updated;
+   expenseFxNextUpdate=cache.nextUpdate||0;
+  }
+ }catch(_){}
+}
+function expenseFxSum(rows,rates){
+ let value=0;const missing=new Set();
+ for(const e of rows){
+  const amt=Number(e.amount),cur=String(e.currency||'').toUpperCase();
+  const rate=cur==='TWD'?1:Number(rates?.[cur]);
+  if(!Number.isFinite(amt)||!Number.isFinite(rate)||rate<=0){
+   missing.add(cur||'未知幣別');continue;
+  }
+  value+=(e.entryType==='refund'?-Math.abs(amt):amt)/rate;
+ }
+ return {total:missing.size?null:value,missing:[...missing]};
+}
+function expenseFxMoney(rows){
+ const result=expenseFxSum(rows,expenseFxRates);
+ if(result.total===null)return expenseFxRates?'幣別待補':expenseFxPending?'換算中…':'待取得匯率';
+ return new Intl.NumberFormat('zh-TW',{style:'currency',currency:'TWD',maximumFractionDigits:0}).format(result.total);
+}
+function expenseFxInfo(){
+ const info=qs('#expenseFxInfo');if(!info)return;
+ const date=expenseFxUpdated?new Date(expenseFxUpdated).toLocaleString('zh-TW',{
+  timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false
+ }):'';
+ const stale=expenseFxUpdated&&Date.now()-expenseFxUpdated>36*3600000;
+ const status=expenseFxRates?'匯率 '+date+(stale?'（快取，非最新）':'')
+    :(expenseFxUnavailable?'暫時無法取得線上匯率':'取得線上匯率中…');
+ info.innerHTML='約當新台幣 · '+status
+  +' · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a>'
+  +'（每日更新的參考匯率，非刷卡實際匯率）';
+}
+function expenseFxFetch(){
+ expenseFxRestore();
+ const now=Date.now();
+ if(expenseFxPending||now-expenseFxLastAttempt<5*60*1000
+  ||(expenseFxRates&&expenseFxNextUpdate&&now<expenseFxNextUpdate+2*60*1000)
+  ||navigator.onLine===false)return;
+ expenseFxLastAttempt=now;
+ expenseFxPending=fetch('https://open.er-api.com/v6/latest/TWD',{mode:'cors',cache:'no-store'})
+  .then(async res=>{
+   if(!res.ok)throw Error('fx_http_'+res.status);
+   const data=await res.json();
+   if(data.result!=='success'||data.base_code!=='TWD'||Number(data.rates?.TWD)!==1)throw Error('fx_invalid');
+   const updated=Number(data.time_last_update_unix)*1000;
+   if(!Number.isFinite(updated)||updated<=0||Math.abs(Date.now()-updated)>7*24*3600000)throw Error('fx_old');
+   expenseFxRates=data.rates;
+   expenseFxUpdated=updated;
+   expenseFxNextUpdate=Number(data.time_next_update_unix)*1000||Date.now()+12*3600000;
+   expenseFxUnavailable=false;
+   try{localStorage.setItem(EXPENSE_FX_KEY,JSON.stringify({
+    rates:expenseFxRates,updated:expenseFxUpdated,nextUpdate:expenseFxNextUpdate,savedAt:Date.now()
+   }))}catch(_){}
+  })
+  .catch(()=>{expenseFxUnavailable=true})
+  .finally(()=>{expenseFxPending=null;if(TRIP)renderExpenses()});
+}
+
+
+function expenseSplitDashboardMath(rows,personId){
+ const assigned=[],unassigned=[],mine=[];
+ for(const row of rows){
+  const splits=Array.isArray(row.splits)?row.splits:[];
+  const amount=Number(row.amount);
+  const values=splits.map(s=>Number(s.shareAmount));
+  const ids=splits.map(s=>String(s.personId));
+  const valid=Number.isFinite(amount)&&amount>=0&&splits.length>0
+   &&values.every(v=>Number.isFinite(v)&&v>=0)
+   &&new Set(ids).size===ids.length
+   &&Math.abs(values.reduce((a,b)=>a+b,0)-amount)<=Math.max(.02,amount*.000001);
+  if(!valid){unassigned.push(row);continue;}
+  assigned.push(row);
+  if(!personId)continue;
+  const portion=splits.filter(s=>String(s.personId)===String(personId))
+   .reduce((sum,s)=>sum+Number(s.shareAmount),0);
+  if(portion>0)mine.push({amount:portion,currency:row.currency,entryType:row.entryType,reviewStatus:'confirmed'});
+ }
+ return {assigned,unassigned,mine};
+}
+function expenseEnsureDashboard(){
+ const stats=qs('#expenseStats');
+ if(!stats)return;
+ let card=qs('#expenseGrandOverview');
+ if(!card){
+  card=document.createElement('section');
+  card.id='expenseGrandOverview';
+  card.className='expense-grand-overview';
+  card.innerHTML='<div class="expense-grand-header"><div><span class="section-kicker">TRIP LEDGER</span><small>旅程總花費</small><strong id="expenseGrandOverviewTwd">—</strong></div></div>'
+   +'<div class="expense-grand-original" id="expenseGrandOverviewOriginal">—</div>'
+   +'<div class="expense-grand-subtotals"><div><div class="expense-split-top"><small>已分配</small><span id="expenseAssignedCount">0 筆</span></div><strong id="expenseAssignedTotal">—</strong></div>'
+   +'<div><div class="expense-split-top"><small>尚未分配</small><span id="expenseUnassignedCount">0 筆</span></div><strong id="expenseUnassignedTotal">—</strong></div></div>';
+  stats.before(card);
+ }
+ // Reuse the original identity button (and its registered handler) in this one overview card.
+ const duplicateHero=qs('#expenseView .expense-hero');
+ if(duplicateHero){
+  const identity=duplicateHero.querySelector('.expense-hero-side');
+  if(!identity||!card.querySelector('.expense-grand-header'))throw Error('expense_identity_not_found');
+  card.querySelector('.expense-grand-header').append(identity);
+  duplicateHero.remove();
+ }
+ if(!qs('#expenseGrandOverviewCss')){
+  const style=document.createElement('style');
+  style.id='expenseGrandOverviewCss';
+  style.textContent='.expense-grand-overview{border:1px solid var(--theme-accent-border);border-radius:18px;background:var(--paper);padding:16px;margin:0 0 10px;box-shadow:0 5px 15px color-mix(in srgb,var(--green) 5%,transparent)}'
+   +'.expense-grand-header{display:flex;justify-content:space-between;gap:10px;align-items:start}.expense-grand-header small{display:block;color:var(--muted);font-size:12px;font-weight:600;margin:0 0 5px}'
+   +'.expense-grand-header strong{display:block;color:var(--green);font-size:clamp(23px,5vw,32px);letter-spacing:-.5px;line-height:1.25;font-variant-numeric:tabular-nums}'
+   +'.expense-grand-header>span{font-size:11px;font-weight:600;color:var(--muted)}'
+   +'.expense-grand-original{margin:7px 0 14px;font-size:11px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}'
+   +'.expense-grand-subtotals{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--theme-accent-border);padding-top:11px}'
+   +'.expense-grand-subtotals>div{display:flex;flex-direction:column;gap:5px;min-width:0}.expense-grand-subtotals>div+div{padding-left:12px;border-left:1px solid var(--theme-accent-border)}'
+   +'.expense-grand-subtotals small,.expense-grand-subtotals span{font-size:10px;color:var(--muted);font-weight:600}'
+   +'.expense-grand-subtotals strong{font-size:clamp(13px,2.8vw,18px);color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}'
+   +'.expense-stats .expense-fx-card:last-child{background:var(--theme-accent-soft)}'
+   +'.expense-grand-header .section-kicker{display:block;margin:0 0 5px;font-size:10px}'
+   +'.expense-grand-header .expense-hero-side{align-self:center;min-width:68px;flex-shrink:0}'
+   +'.expense-split-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}'
+   +'.expense-split-top small{margin:0}'
+   +'.expense-split-top span{white-space:nowrap;text-align:right}';
+  document.head.appendChild(style);
+ }
+}
+function expenseRenderDashboard(rows,person){
+ expenseEnsureDashboard();
+ const x=expenseSplitDashboardMath(rows,person?.id||null);
+ const put=(id,v)=>{const el=qs('#'+id);if(el)el.textContent=v};
+ put('expenseGrandOverviewTwd',expenseFxMoney(rows));
+ put('expenseGrandOverviewOriginal',expenseTotalsText(rows));
+ put('expenseAssignedTotal',expenseFxMoney(x.assigned));
+ put('expenseAssignedCount',x.assigned.length+' 筆');
+ put('expenseUnassignedTotal',expenseFxMoney(x.unassigned));
+ put('expenseUnassignedCount',x.unassigned.length+' 筆');
+ put('expenseMineName',person?.displayName||'尚未設定');
+ put('expenseMineNtd',person?expenseFxMoney(x.mine):'—');
+ put('expenseMineOriginal',person?expenseTotalsText(x.mine):'請先設定旅伴身份');
+}
+
 function expenseCurrentPerson(){return expensePeople().find(p=>String(p.id)===String(TRIP?.currentPersonId||''))||null}
 
 function renderExpenses(){
@@ -3211,35 +3565,48 @@ function renderExpenses(){
   const rows=expenseRows().filter(e=>e.reviewStatus==='confirmed');
   const booked=rows.filter(e=>e.sourceType==='reservation_email');
   const trip=rows.filter(e=>e.sourceType!=='reservation_email');
-  const total=qs('#expenseTotal'); if(total)total.textContent=expenseTotalsText(rows);
-  const bookedEl=qs('#expenseBookedTotal'); if(bookedEl)bookedEl.textContent=expenseTotalsText(booked);
-  const tripEl=qs('#expenseTripTotal'); if(tripEl)tripEl.textContent=expenseTotalsText(trip);
-  const countEl=qs('#expenseCount'); if(countEl)countEl.textContent=String(rows.length);
+  expenseEnsureFxStats();
+  expenseFxRestore();
+  const total=qs('#expenseTotal');if(total)total.textContent=expenseTotalsText(rows);
+  const bookedEl=qs('#expenseBookedTotal');if(bookedEl)bookedEl.textContent=expenseTotalsText(booked);
+  const tripEl=qs('#expenseTripTotal');if(tripEl)tripEl.textContent=expenseTotalsText(trip);
+  const bookedCount=qs('#expenseBookedCount');if(bookedCount)bookedCount.textContent=booked.length+' 筆';
+  const tripCount=qs('#expenseTripCount');if(tripCount)tripCount.textContent=trip.length+' 筆';
+
+  const bookedNtd=qs('#expenseBookedNtd');if(bookedNtd)bookedNtd.textContent=expenseFxMoney(booked);
+  const tripNtd=qs('#expenseTripNtd');if(tripNtd)tripNtd.textContent=expenseFxMoney(trip);
+
+  expenseFxInfo();
   const identity=expenseCurrentPerson();
   const identityBtn=qs('#expenseIdentityBtn');
   if(identityBtn)identityBtn.textContent=identity?identity.displayName:'設定';
+  expenseRenderDashboard(rows,identity);
 
   qsa('[data-expense-tab]').forEach(btn=>btn.classList.toggle('active',btn.dataset.expenseTab===expenseTab));
-  const panels={ledger:'#expenseLedgerPanel',bookings:'#expenseBookingsPanel',people:'#expensePeoplePanel',analysis:'#expenseAnalysisPanel'};
+  const panels={ledger:'#expenseLedgerPanel',trip:'#expenseTripPanel',bookings:'#expenseBookingsPanel',people:'#expensePeoplePanel',analysis:'#expenseAnalysisPanel'};
   Object.entries(panels).forEach(([key,sel])=>qs(sel)?.classList.toggle('active',key===expenseTab));
 
   renderExpenseLedger();
+  renderExpenseLedger('trip');
   renderExpenseBookings();
   renderExpensePeople();
   renderExpenseAnalysis();
+  expenseFxFetch();
+  const receiptCur=qs('#receiptTripCurrency');if(receiptCur){if(document.activeElement!==receiptCur)receiptCur.value=receiptTripDefaultCurrency();receiptCur.disabled=!canEditTrip()}
 
   const addBtn=qs('#addExpenseBtn'), receiptBtn=qs('#receiptExpenseBtn'), addPerson=qs('#addExpensePersonBtn');
   const editable=canEditTrip();
   if(addBtn)addBtn.hidden=!editable;
   if(receiptBtn)receiptBtn.hidden=!editable;
+  const uploadBtn=qs('#receiptUploadBtn');if(uploadBtn)uploadBtn.hidden=!editable;
   if(addPerson)addPerson.hidden=!editable;
 }
 
-function renderExpenseLedger(){
-  const box=qs('#expenseList'); if(!box)return;
-  const rows=[...expenseRows()].filter(e=>e.reviewStatus==='confirmed')
+function renderExpenseLedger(mode='ledger'){
+  const box=qs(mode==='trip'?'#expenseTripList':'#expenseList'); if(!box)return;
+  const rows=[...expenseRows()].filter(e=>e.reviewStatus==='confirmed'&&(mode!=='trip'||e.sourceType!=='reservation_email'))
     .sort((a,b)=>String(b.expenseDate||'').localeCompare(String(a.expenseDate||''))||String(b.expenseTime||'').localeCompare(String(a.expenseTime||'')));
-  if(!rows.length){box.innerHTML='<div class="booking-empty">還沒有花費。可以手動記帳，或從「預訂費用」納入。</div>';return}
+  if(!rows.length){box.innerHTML='<div class="booking-empty">'+(mode==='trip'?'目前沒有旅途中花費。拍收據或手動記帳後會顯示在這裡。':'還沒有花費。可以手動記帳，或從「預訂費用」納入。')+'</div>';return}
   box.innerHTML=rows.map(e=>{
     const splitNames=(e.splits||[]).map(s=>expensePersonName(s.personId)).filter(Boolean).join('、');
     return `<button type="button" class="expense-card" data-expense-id="${escapeHtml(e.id)}">
@@ -3261,21 +3628,59 @@ function renderExpenseLedger(){
   });
 }
 
-function bookingHasExpense(id){return expenseRows().some(e=>String(e.reservationId||'')===String(id)&&e.sourceType==='reservation_email')}
+function expenseReviewCost(b){
+ const amt=Number(b.amount),cur=String(b.currency||'').toUpperCase();
+ if(Number.isFinite(amt)&&amt>0&&/^[A-Z]{3}$/.test(cur))return {amount:amt,currency:cur,source:'正式金額'};
+ const rows=Array.isArray(b?.details?.rows)?b.details.rows:[];
+ const codes={'NT$':'TWD','TWD':'TWD','£':'GBP','GBP':'GBP','€':'EUR','EUR':'EUR','HK$':'HKD','HKD':'HKD','ISK':'ISK','USD':'USD','US$':'USD','JPY':'JPY','¥':'JPY'};
+ for(const row of rows){
+  if(!Array.isArray(row)||!/總價|總金額|合計|費用|金額|已付款|已付總額|total price|total paid/i.test(String(row[0]||'')))continue;
+  const m=String(row[1]||'').match(/^\s*(NT\s*\$|TWD|HK\s*\$|HKD|US\s*\$|USD|GBP|EUR|ISK|JPY|£|€|¥)\s*([0-9][0-9.,]*)/i);
+  if(!m)continue;
+  const currency=codes[m[1].replace(/\s/g,'').toUpperCase()]||null;
+  let digits=m[2].replace(/[.,]$/,'');
+  if(digits.includes(',')&&digits.includes('.')){
+   digits=digits.lastIndexOf('.')>digits.lastIndexOf(',')?digits.replace(/,/g,''):digits.replace(/\./g,'').replace(',','.');
+  }else if(/,\d{1,2}$/.test(digits))digits=digits.replace(',','.');
+  else digits=digits.replace(/,/g,'');
+  const num=Number(digits);
+  if(currency&&Number.isFinite(num)&&num>0)return {amount:num,currency,source:'明細建議，請確認'};
+ }
+ return null;
+}
+function expenseReviewExisting(b,cost){
+  const linked=expenseRows().find(e=>String(e.reservationId||'')===String(b.id));
+  if(linked)return {row:linked,status:'已入帳'};
+  const legacy=expenseRows().find(e=>!e.reservationId&&e.sourceType==='reservation_email'
+    &&String(e.title||'').trim()===String(b.title||'').trim()
+    &&cost&&String(e.currency||'').toUpperCase()===cost.currency
+    &&Math.abs(Number(e.amount)-cost.amount)<0.005);
+  return legacy?{row:legacy,status:'疑似已入帳'}:null;
+}
 function renderExpenseBookings(){
-  const box=qs('#expenseBookingList'); if(!box)return;
-  const rows=(TRIP.bookings||[]).filter(b=>Number(b.amount)>0&&String(b.currency||'').length===3);
-  if(!rows.length){box.innerHTML='<div class="booking-empty">目前沒有可辨識金額的正式預訂。</div>';return}
-  box.innerHTML=rows.map(b=>{
-    const added=bookingHasExpense(b.id);
-    return `<div class="expense-booking-card">
-      <div><small>${escapeHtml(EXPENSE_CATEGORY_LABELS[b.type]||b.type||'預訂')}</small><strong>${escapeHtml(b.title||b.provider||'預訂')}</strong><span>${escapeHtml(expenseMoney(b.amount,b.currency))}</span></div>
-      <button type="button" data-expense-booking="${escapeHtml(b.id)}" ${added?'disabled':''}>${added?'已納入':'納入花費'}</button>
-    </div>`;
-  }).join('');
+  const box=qs('#expenseBookingList');if(!box)return;
+  const rows=Array.isArray(TRIP?.bookings)?TRIP.bookings:[];
+  if(!rows.length){box.innerHTML='<div class="booking-empty">目前沒有正式預訂。</div>';return}
+  let todo=0;
+  const items=rows.map(b=>{
+    const cost=expenseReviewCost(b),match=expenseReviewExisting(b,cost);
+    if(!match)todo++;
+    const label=match?match.status:'待審核';
+    const amountText=cost?expenseMoney(cost.amount,cost.currency):'金額待補';
+    const pay=String(b.paymentStatus||'').toLowerCase();
+    const payText=pay==='paid'?'預訂標示已付款':pay==='scheduled'?'預訂標示待扣款':'付款狀態未確認';
+    return '<div class="expense-booking-card" data-booking-review-card="'+escapeHtml(String(b.id))+'">'
+      +'<div><small>'+escapeHtml(EXPENSE_CATEGORY_LABELS[b.type]||b.type||'預訂')+' · '+escapeHtml(label)+'</small>'
+      +'<strong>'+escapeHtml(b.title||b.provider||'預訂')+'</strong>'
+      +'<span>'+escapeHtml(amountText)+' · '+escapeHtml(payText)+'</span>'
+      +(cost?.source==='明細建議，請確認'?'<span>金額由原預訂明細辨識，入帳前請核實</span>':'')
+      +(!cost?'<span>未取得正式金額；可在審核時補填</span>':'')
+      +'</div><button type="button" data-expense-booking="'+escapeHtml(String(b.id))+'"'
+      +(match?' disabled':'')+'>'+(match?escapeHtml(label):'檢查並入帳')+'</button></div>';
+  });
+  box.innerHTML='<p class="expense-review-count">待審核 '+todo+' 筆 · 已入帳或疑似重複 '+(rows.length-todo)+' 筆。未確認付款前不計入帳本。</p>'+items.join('');
   box.querySelectorAll('[data-expense-booking]').forEach(btn=>btn.onclick=()=>addReservationExpense(btn.dataset.expenseBooking));
 }
-
 function renderExpensePeople(){
   const box=qs('#expensePeopleList');if(!box)return;
   const current=String(TRIP?.currentPersonId||'');
@@ -3287,23 +3692,226 @@ function renderExpensePeople(){
   </div>`).join('');
 }
 
-function renderExpenseAnalysis(){
-  const box=qs('#expenseAnalysis');if(!box)return;
-  const rows=expenseRows().filter(e=>e.reviewStatus==='confirmed');
-  if(!rows.length){box.innerHTML='<strong>還沒有足夠資料</strong><p>新增帳目後會在這裡看到逐日與類別摘要。</p>';return}
-  const byDay=new Map(),byCat=new Map();
-  rows.forEach(e=>{
-    const key=e.expenseDate||'未指定';
-    const cur=e.currency||'';
-    const dayKey=key+'|'+cur;
-    byDay.set(dayKey,(byDay.get(dayKey)||0)+Number(e.amount||0));
-    const cat=(EXPENSE_CATEGORY_LABELS[e.category]||e.category||'其他')+'|'+cur;
-    byCat.set(cat,(byCat.get(cat)||0)+Number(e.amount||0));
-  });
-  const dayHtml=[...byDay.entries()].sort().map(([key,v])=>{const [d,c]=key.split('|');return `<div><span>${escapeHtml(d)}</span><strong>${escapeHtml(expenseMoney(v,c))}</strong></div>`}).join('');
-  const catHtml=[...byCat.entries()].sort((a,b)=>b[1]-a[1]).map(([key,v])=>{const [d,c]=key.split('|');return `<div><span>${escapeHtml(d)}</span><strong>${escapeHtml(expenseMoney(v,c))}</strong></div>`}).join('');
-  box.innerHTML=`<section><h3>逐日開銷</h3>${dayHtml}</section><section><h3>類別摘要</h3>${catHtml}</section>`;
+
+let expenseAnalysisDateMode='usage';
+function expenseAnalysisDay(value){
+ const valueText=String(value||'').trim();
+ const match=/^(\d{4})-(\d{2})-(\d{2})(?=$|[ T])/.exec(valueText);
+ if(!match)return '';
+ const day=match[1]+'-'+match[2]+'-'+match[3];
+ const date=new Date(day+'T12:00:00Z');
+ return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===day?day:'';
 }
+function expenseAnalysisTripDayFromInstant(value){
+ if(!value)return '';
+ const date=new Date(value);
+ if(!Number.isFinite(date.getTime()))return '';
+ let parts;
+ try{
+  parts=new Intl.DateTimeFormat('en-US',{timeZone:TRIP?.timezone||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+ }catch(_){
+  parts=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+ }
+ const get=(type)=>parts.find(x=>x.type===type)?.value||'';
+ return expenseAnalysisDay(get('year')+'-'+get('month')+'-'+get('day'));
+}
+function expenseAnalysisShortTripDay(text){
+ const m=/^\s*(\d{1,2})\/(\d{1,2})(?!\d)/.exec(String(text||''));
+ if(!m)return '';
+ const start=expenseAnalysisDay(TRIP?.startDate),end=expenseAnalysisDay(TRIP?.endDate)||start;
+ if(!start)return '';
+ const startMs=Date.parse(start+'T00:00:00Z'),endMs=Date.parse(end+'T00:00:00Z');
+ const y0=Number(start.slice(0,4)),y1=Number(end.slice(0,4));
+ for(const year of new Set([y0,y1,y0-1,y1+1])){
+  const s=year+'-'+String(m[1]).padStart(2,'0')+'-'+String(m[2]).padStart(2,'0');
+  if(!expenseAnalysisDay(s))continue;
+  const t=Date.parse(s+'T00:00:00Z');
+  if(t>=startMs-3*86400000&&t<=endMs+3*86400000)return s;
+ }
+ return '';
+}
+function expenseAnalysisUseDay(expense){
+ const direct=expenseAnalysisDay(expense?.serviceStartDate);
+ if(direct)return direct;
+ const booking=(TRIP?.bookings||[]).find(b=>String(b.id)===String(expense?.reservationId||''));
+ if(booking){
+  const imported=booking.imported||{};
+  const segment=Array.isArray(imported.segments)?imported.segments[0]:null;
+  const candidates=booking.type==='flight'
+   ?[imported.date,segment?.date,imported.routingEventDate,imported.startDate]
+   :[imported.startDate,imported.checkInDate,imported.pickupDate,imported.routingEventDate,imported.date,segment?.date];
+  for(const candidate of candidates){const date=expenseAnalysisDay(candidate);if(date)return date;}
+  const instant=expenseAnalysisTripDayFromInstant(booking._raw?.starts_at);
+  if(instant)return instant;
+  const short=expenseAnalysisShortTripDay(booking.dates||booking._raw?.details?.dates||booking._raw?.public_summary);
+  if(short)return short;
+ }
+ if((expense?.sourceType==='manual'||expense?.sourceType==='receipt')&&!['flight','stay','car','tour'].includes(expense.category||'')){
+  return expenseAnalysisDay(expense.expenseDate);
+ }
+ return '';
+}
+function expenseAnalysisEnsureStyles(){
+ if(qs('#expenseAnalysisDateCss'))return;
+ const style=document.createElement('style');
+ style.id='expenseAnalysisDateCss';
+ style.textContent=
+  '.expense-analysis-placeholder section .expense-analysis-head{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:0 0 11px;border-bottom:1px solid var(--theme-accent-border);flex-wrap:wrap}'
+  +'.expense-analysis-placeholder section .expense-analysis-head h3{margin:0;font-size:13px;white-space:nowrap}'
+  +'.expense-analysis-placeholder section .expense-analysis-date-switch{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--theme-accent-border);border-radius:999px;background:var(--theme-accent-soft);flex:none}'
+  +'.expense-analysis-date-switch button{border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:10px;font-weight:600;line-height:1.3;padding:6px 9px;white-space:nowrap;cursor:pointer}'
+  +'.expense-analysis-date-switch button.active{background:var(--green);color:#fff;box-shadow:0 2px 6px color-mix(in srgb,var(--green) 18%,transparent)}'
+  +'.expense-analysis-placeholder section .expense-analysis-dual-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--theme-accent-border)}'
+  +'.expense-analysis-placeholder section .expense-analysis-dual-row:last-child{border-bottom:0}'
+  +'.expense-analysis-placeholder section .expense-analysis-dual-row>span.expense-analysis-label{flex:0 1 38%;min-width:0;overflow-wrap:anywhere;font-size:11px;line-height:1.45}'
+  +'.expense-analysis-placeholder section .expense-analysis-dual-amount{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:1 1 auto;min-width:0;border:0;padding:0;text-align:right}'
+  +'.expense-analysis-placeholder section .expense-analysis-dual-amount strong{font-size:13px;font-weight:700;line-height:1.35;color:var(--green);font-variant-numeric:tabular-nums;text-align:right}'
+  +'.expense-analysis-placeholder section .expense-analysis-dual-amount small{font-size:10px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;text-align:right;max-width:100%}'
+  +'.expense-analysis-placeholder section .expense-analysis-note{color:var(--muted);font-size:10px;line-height:1.45;margin:8px 0 0}'
+  +'@media(max-width:480px){.expense-analysis-placeholder section .expense-analysis-head{align-items:flex-start}.expense-analysis-date-switch button{padding:6px 8px}.expense-analysis-placeholder section .expense-analysis-dual-row>span.expense-analysis-label{flex-basis:33%}}';
+ document.head.appendChild(style);
+}
+
+// expense-category-pie-chart-20261029: display only; no expense mutations.
+function expenseCategoryIcon(category){
+ const icons={
+  '住宿':'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M9 21v-7h6v7"/>',
+  '租車':'<path d="M5 17h14l-1.5-7h-11L5 17Z"/><path d="m6.5 10 1.5-4h8l1.5 4"/><circle cx="8" cy="17" r="1"/><circle cx="16" cy="17" r="1"/>',
+  '機票':'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>',
+  '交通':'<rect x="4" y="3" width="16" height="16" rx="3"/><path d="M4 12h16M8 19v2M16 19v2M8 7h8"/>',
+  '加油':'<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M2 21h15M6 8h7M15 7l4 4v7a2 2 0 0 0 4 0v-8l-3-3"/>',
+  '餐飲':'<path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 3c-2 3-3 6-3 10h5V3M19 13v8"/>',
+  '超市':'<path d="M4 9h16l-2 11H6L4 9ZM8 9l4-6 4 6M9 13v3M15 13v3"/>',
+  'Tour / 門票':'<path d="M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V7ZM12 7v2M12 12v2M12 17v2"/>',
+  '購物':'<path d="M4 8h16l-1 13H5L4 8ZM9 9V6a3 3 0 0 1 6 0v3"/>',
+  '其他':'<circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/>'
+ };
+ return '<svg class="expense-category-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+  +(icons[category]||icons['其他'])+'</svg>';
+}
+function expenseCategoryVizEnsureStyles(){
+ if(qs('#expenseCategoryVizCss'))return;
+ const style=document.createElement('style');
+ style.id='expenseCategoryVizCss';
+ style.textContent=
+ '.expense-analysis-placeholder section .expense-analysis-cat-row>span.expense-analysis-label{display:flex;align-items:center;gap:7px;flex-basis:41%}'
+ +'.expense-analysis-placeholder section .expense-cat-icon{width:23px;height:23px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--theme-accent-soft);color:var(--green)}'
+ +'.expense-analysis-placeholder section .expense-category-svg{width:15px;height:15px;display:block}'
+ +'.expense-analysis-placeholder section .expense-cat-name{display:block;min-width:0;overflow-wrap:anywhere;line-height:1.4}'
+ +'.expense-analysis-placeholder section .expense-category-chart{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:14px 0 0;margin-top:10px;border:0;border-top:1px solid var(--theme-accent-border)}'
+ +'.expense-analysis-placeholder section .expense-category-pie{width:155px;height:155px;min-width:155px;display:block;border:3px solid var(--paper);border-radius:50%;padding:0;margin:1px auto 0;box-shadow:0 4px 18px color-mix(in srgb,var(--green) 13%,transparent)}'
+ +'.expense-analysis-placeholder section .expense-category-legend{display:grid;grid-template-columns:1fr;gap:0;padding:0;border:0;width:100%}'
+ +'.expense-analysis-placeholder section .expense-category-legend-row{display:flex;align-items:center;gap:7px;justify-content:space-between;min-width:0;padding:7px 0;border-bottom:1px solid var(--theme-accent-border)}'
+ +'.expense-analysis-placeholder section .expense-category-legend-row:last-child{border-bottom:0}'
+ +'.expense-analysis-placeholder section .expense-chart-label{display:flex;align-items:center;gap:6px;min-width:0;flex:1}'
+ +'.expense-analysis-placeholder section .expense-chart-color{display:block;width:10px;height:10px;border-radius:3px;flex:none;background:var(--slice-color)}'
+ +'.expense-analysis-placeholder section .expense-chart-label-name{min-width:0;overflow-wrap:anywhere;font-size:11px;color:var(--ink)}'
+ +'.expense-analysis-placeholder section .expense-chart-amount{display:flex;align-items:baseline;gap:7px;white-space:nowrap;flex:none}'
+ +'.expense-analysis-placeholder section .expense-chart-amount strong{font-size:11px;color:var(--green);font-variant-numeric:tabular-nums}'
+ +'.expense-analysis-placeholder section .expense-chart-amount em{font-size:10px;font-style:normal;color:var(--muted);min-width:34px;text-align:right;font-variant-numeric:tabular-nums}'
+ +'.expense-analysis-placeholder section .expense-category-chart-note{margin:7px 0 0;color:var(--muted);font-size:10px;line-height:1.5;padding:0;border:0}'
+ +'.expense-analysis-placeholder section .expense-category-chart-empty{display:block;padding:12px 10px;margin-top:9px;border:1px dashed var(--theme-accent-border);border-radius:12px;background:var(--theme-surface);color:var(--muted);font-size:11px;line-height:1.5}'
+ +'@media(max-width:480px){.expense-analysis-placeholder section .expense-analysis-cat-row>span.expense-analysis-label{flex-basis:40%}.expense-analysis-placeholder section .expense-category-pie{width:165px;height:165px}}';
+ document.head.appendChild(style);
+}
+function expenseCategoryLine(label,rows){
+ return '<div class="expense-analysis-dual-row expense-analysis-cat-row"><span class="expense-analysis-label">'
+  +'<span class="expense-cat-icon">'+expenseCategoryIcon(label)+'</span>'
+  +'<span class="expense-cat-name">'+escapeHtml(label)+'</span></span>'
+  +'<span class="expense-analysis-dual-amount"><strong>'+escapeHtml(expenseFxMoney(rows))+'</strong>'
+  +'<small>'+escapeHtml(expenseTotalsText(rows))+'</small></span></div>';
+}
+function expenseCategoryPieHtml(entries){
+ const totals=entries.map(([cat,rows])=>({cat,info:expenseFxSum(rows,expenseFxRates)}));
+ if(totals.some(x=>x.info.total===null)){
+  return '<div class="expense-category-chart-empty" role="status">部分幣別尚未取得有效匯率，完成換算後才顯示圓餅圖，避免占比不正確。</div>';
+ }
+ if(totals.some(x=>x.info.total<0)){
+  return '<div class="expense-category-chart-empty" role="status">目前有類別扣除退款後為負值，暫不顯示圓餅圖；上方摘要仍依實際金額顯示。</div>';
+ }
+ let amounts=totals.map(x=>({cat:x.cat,amount:x.info.total})).filter(x=>Number.isFinite(x.amount)&&x.amount>0)
+  .sort((a,b)=>b.amount-a.amount);
+ if(!amounts.length)return '<div class="expense-category-chart-empty">目前沒有可計算占比的正金額。</div>';
+ const collapsed=amounts.length>7;
+ if(collapsed){
+  const top=amounts.slice(0,6);
+  const rest=amounts.slice(6).reduce((sum,x)=>sum+x.amount,0);
+  const other=top.find(x=>x.cat==='其他');
+  if(other)other.amount+=rest;else top.push({cat:'其他',amount:rest});
+  amounts=top.sort((a,b)=>b.amount-a.amount);
+ }
+ const sum=amounts.reduce((n,x)=>n+x.amount,0);
+ if(!Number.isFinite(sum)||sum<=0)return '<div class="expense-category-chart-empty">換算金額暫時無法建立圖表。</div>';
+ const color=[
+  'var(--green)','var(--gold)',
+  'color-mix(in srgb,var(--green2) 68%,var(--paper))',
+  'color-mix(in srgb,var(--gold) 62%,var(--green2))',
+  'color-mix(in srgb,var(--green) 50%,var(--paper))',
+  'color-mix(in srgb,var(--gold) 62%,var(--paper))',
+  'color-mix(in srgb,var(--green2) 72%,var(--gold))'
+ ];
+ const format=new Intl.NumberFormat('zh-TW',{style:'currency',currency:'TWD',maximumFractionDigits:0});
+ let used=0;
+ const slices=amounts.map((x,i)=>{
+  const start=used/sum*100;
+  used+=x.amount;
+  const end=used/sum*100;
+  return color[i%color.length]+' '+start.toFixed(5)+'% '+end.toFixed(5)+'%';
+ });
+ const legend=amounts.map((x,i)=>{
+  const percent=(x.amount/sum*100).toFixed(1)+'%';
+  return '<div class="expense-category-legend-row">'
+    +'<span class="expense-chart-label"><span class="expense-chart-color" style="--slice-color:'+color[i%color.length]+'"></span>'
+    +'<span class="expense-chart-label-name">'+escapeHtml(x.cat)+'</span></span>'
+    +'<span class="expense-chart-amount"><strong>'+escapeHtml(format.format(x.amount))+'</strong>'
+    +'<em>'+percent+'</em></span></div>';
+ }).join('');
+ const summary=amounts.map(x=>x.cat+' '+(x.amount/sum*100).toFixed(1)+'%').join('、');
+ return '<div class="expense-category-chart"><div class="expense-category-pie" role="img" aria-label="依約當台幣金額計算的圓餅圖：'+escapeHtml(summary)+'" style="background:conic-gradient('+slices.join(',')+')"></div>'
+  +'<div class="expense-category-legend">'+legend+'</div></div>'
+  +'<p class="expense-category-chart-note">依已確認帳目之約當新台幣計算占比；匯率非實際刷卡匯率。'+(collapsed?'小額類別在圖表內合併為「其他」。':'')+'</p>';
+}
+function renderExpenseAnalysis(){
+ const box=qs('#expenseAnalysis');if(!box)return;
+ const rows=expenseRows().filter(e=>e.reviewStatus==='confirmed');
+ if(!rows.length){box.innerHTML='<strong>還沒有足夠資料</strong><p>新增帳目後會在這裡看到逐日與類別摘要。</p>';return;}
+ expenseAnalysisEnsureStyles();
+ expenseCategoryVizEnsureStyles();
+ const byDay=new Map(),byCat=new Map();
+ for(const e of rows){
+  const date=expenseAnalysisDateMode==='payment'?expenseAnalysisDay(e.expenseDate):expenseAnalysisUseDay(e);
+  const dayLabel=date||(expenseAnalysisDateMode==='payment'?'未確認付款日':'未確認使用日');
+  if(!byDay.has(dayLabel))byDay.set(dayLabel,[]);
+  byDay.get(dayLabel).push(e);
+  const cat=EXPENSE_CATEGORY_LABELS[e.category]||e.category||'其他';
+  if(!byCat.has(cat))byCat.set(cat,[]);
+  byCat.get(cat).push(e);
+ }
+ const line=(label,list)=>'<div class="expense-analysis-dual-row"><span class="expense-analysis-label">'+escapeHtml(label)+'</span>'
+  +'<span class="expense-analysis-dual-amount"><strong>'+escapeHtml(expenseFxMoney(list))+'</strong>'
+  +'<small>'+escapeHtml(expenseTotalsText(list))+'</small></span></div>';
+ const dayHtml=[...byDay.entries()].sort((a,b)=>{
+  const aValid=!!expenseAnalysisDay(a[0]),bValid=!!expenseAnalysisDay(b[0]);
+  return aValid===bValid?a[0].localeCompare(b[0]):(aValid?-1:1);
+ }).map(([day,list])=>line(day,list)).join('');
+ const catHtml=[...byCat.entries()].sort((a,b)=>{
+  const av=expenseFxSum(a[1],expenseFxRates).total,bv=expenseFxSum(b[1],expenseFxRates).total;
+  return Number.isFinite(av)&&Number.isFinite(bv)?bv-av:a[0].localeCompare(b[0],'zh-TW');
+ }).map(([cat,list])=>expenseCategoryLine(cat,list)).join('');
+ const button=(mode,label)=>'<button type="button" data-analysis-date="'+mode+'" class="'+(expenseAnalysisDateMode===mode?'active':'')
+  +'" aria-pressed="'+(expenseAnalysisDateMode===mode?'true':'false')+'">'+label+'</button>';
+ box.innerHTML='<section><div class="expense-analysis-head"><h3>逐日開銷</h3>'
+  +'<div class="expense-analysis-date-switch" role="group" aria-label="開銷統計日期">'
+  +button('payment','付款日')+button('usage','使用日')+'</div></div>'
+  +dayHtml+'</section><section><h3>類別摘要</h3>'+catHtml+expenseCategoryPieHtml([...byCat.entries()])+'</section>';
+ box.querySelectorAll('[data-analysis-date]').forEach(btn=>{
+  btn.onclick=()=>{
+   const mode=btn.getAttribute('data-analysis-date');
+   if(mode!==expenseAnalysisDateMode){expenseAnalysisDateMode=mode;renderExpenseAnalysis();}
+  };
+ });
+}
+
 
 let expenseIdentityReturnView='expense';
 
@@ -3450,6 +4058,7 @@ function ensureExpenseEditor(){
         <label><span>金額</span><input id="expenseAmount" inputmode="decimal" type="number" min="0" step="0.01" required></label>
       </div>
       <label><span>支付人</span><select id="expensePayer"></select></label>
+      <div id="expenseReservationReview" hidden style="padding:12px;border:1px solid var(--theme-accent-border,var(--gold));border-radius:14px;background:var(--paper);"><strong>預訂費用審核</strong><p style="font-size:12px;line-height:1.55">請確認實際付款人、付款日期與金額。預訂已成立不等於已付款；勾選後才會納入正式帳本。</p><label style="display:flex;gap:8px;align-items:center"><input id="expenseReservationPaidConfirm" type="checkbox" style="width:20px;height:20px"><span>我已確認這筆費用實際完成付款</span></label></div>
       <fieldset class="expense-split-fieldset"><legend>應分帳人 · 目前先以平均分攤</legend><div id="expenseSplitPeople"></div></fieldset>
       <label><span>備註</span><textarea id="expenseNote" rows="4"></textarea></label>
       <div class="edit-form-actions expense-form-actions">
@@ -3459,7 +4068,7 @@ function ensureExpenseEditor(){
       <p class="edit-status" id="expenseEditStatus"></p>
     </form>`;
   document.body.append(backdrop,sheet);
-  const close=()=>{sheet.classList.remove('show');backdrop.classList.remove('show');sheet.setAttribute('aria-hidden','true')};
+  const close=()=>{const pending=sheet._batchReceiptId;sheet.classList.remove('show');backdrop.classList.remove('show');sheet.setAttribute('aria-hidden','true');sheet._batchReceiptId=null;if(pending)batchShow()};
   qs('#closeExpenseEdit').onclick=close;backdrop.onclick=close;
   qs('#expenseEditForm').onsubmit=saveExpenseEditor;
   qs('#deleteExpenseBtn').onclick=deleteExpenseEditor;
@@ -3485,23 +4094,45 @@ function openExpenseEditor(row=null,prefill={}){
   qs('#expenseName').value=source.title||'';
   qs('#expenseCategory').value=source.category||'other';
   qs('#expensePaymentMethod').value=source.paymentMethod||'';
-  qs('#expenseCurrency').value=source.currency||'ISK';
+  qs('#expenseCurrency').value=source.currency??receiptTripDefaultCurrency();
   qs('#expenseAmount').value=source.amount??'';
   qs('#expensePayer').value=source.paidByPersonId||TRIP.currentPersonId||'';
   qs('#expenseNote').value=source.note||'';
   qs('#expenseReceiptPath').value=source.receiptPath||'';
+  qs('#receiptFinanceDetails')?.remove();
   qs('#expenseReceiptNotice').textContent=source.receiptParseStatus==='parsed'?'收據已辨識；請逐欄確認後再儲存。':'';
   qs('#expenseEditTitle').textContent=row?'編輯花費':(source.receiptPath?'確認收據':'新增花費');
   qs('#deleteExpenseBtn').hidden=!row;
   qs('#expenseEditStatus').textContent='';
   sheet._receiptOcr=source.receiptOcr||{};
+  sheet._receiptType=source.receiptType||null;
+  sheet._batchReceiptId=null;
+  sheet._receiptPotentialDuplicate=false;
   sheet._sourceType=source.sourceType||(source.receiptPath?'receipt':'manual');
+  const review=qs('#expenseReservationReview');
+  if(review)review.hidden=!!row||!source.reservationId;
+  const paidConfirm=qs('#expenseReservationPaidConfirm');
+  if(paidConfirm)paidConfirm.checked=false;
+  sheet._reservationId=source.reservationId||null;
+  sheet._sourceRef=source.sourceRef||source.reservationId||null;
   qs('#expenseEditBackdrop').classList.add('show');sheet.classList.add('show');sheet.setAttribute('aria-hidden','false');
 }
 async function saveExpenseEditor(e){
   e.preventDefault();const status=qs('#expenseEditStatus');
   const splitIds=[...qs('#expenseSplitPeople').querySelectorAll('input:checked')].map(x=>x.value);
   if(!splitIds.length){status.textContent='至少選一位應分帳人。';return}
+  const reviewReservationId=qs('#expenseEditSheet')._reservationId||null;
+  if(reviewReservationId&&!qs('#expenseEditId').value){
+    if(!qs('#expenseReservationPaidConfirm')?.checked){status.textContent='請先確認已付款，再納入正式帳本。';return}
+    if(!qs('#expensePayer').value){status.textContent='請選擇實際付款人。';return}
+    if(!qs('#expenseAmount').value||Number(qs('#expenseAmount').value)<=0){status.textContent='請核對並填寫付款金額。';return}
+  }
+  if(qs('#expenseEditSheet')._receiptType==='intermediate_bill'&&!qs('#expenseEditId').value){
+    if(!confirm('這是 Intermediate Bill（暫結帳單），不代表已付款。請確認你已實際付款，仍要正式記帳嗎？'))return;
+  }
+  if(qs('#expenseEditSheet')._receiptPotentialDuplicate&&!qs('#expenseEditId').value){
+    if(!confirm('偵測到同日期、店家、幣別和金額的既有花費。仍要新增？'))return;
+  }
   const payload={
     id:qs('#expenseEditId').value||null,baseVersion:Number(qs('#expenseEditVersion').value||1),
     expenseDate:qs('#expenseDate').value,expenseTime:qs('#expenseTime').value,
@@ -3510,12 +4141,19 @@ async function saveExpenseEditor(e){
     amount:Number(qs('#expenseAmount').value),paidByPersonId:qs('#expensePayer').value||null,
     note:qs('#expenseNote').value.trim(),splitMode:'equal',splitPersonIds:splitIds,
     sourceType:qs('#expenseEditSheet')._sourceType||'manual',
+    reservationId:reviewReservationId,sourceRef:qs('#expenseEditSheet')._sourceRef||null,
     receiptPath:qs('#expenseReceiptPath').value||null,
     receiptParseStatus:qs('#expenseReceiptPath').value?'parsed':null,
     receiptOcr:qs('#expenseEditSheet')._receiptOcr||{}
   };
   status.textContent='儲存中…';
-  try{await travelEditor('save_expense',{expense:payload});qs('#expenseEditSheet').classList.remove('show');qs('#expenseEditBackdrop').classList.remove('show');await hydratePrivateCloudData();showView('expense')}
+  try{const batchId=qs('#expenseEditSheet')._batchReceiptId||null;
+    if(batchId)await batchPrepare(batchId,payload);
+    await travelEditor('save_expense',{expense:payload});
+    qs('#expenseEditSheet')._batchReceiptId=null;
+    qs('#expenseEditSheet').classList.remove('show');qs('#expenseEditBackdrop').classList.remove('show');
+    await hydratePrivateCloudData();showView('expense');if(batchId)batchSaved(batchId);
+  }
   catch(err){status.textContent='儲存失敗：'+(err.code||err.message||'unknown')}
 }
 async function deleteExpenseEditor(){
@@ -3528,15 +4166,27 @@ async function deleteExpenseEditor(){
 async function addReservationExpense(reservationId){
   if(!canEditTrip())return;
   if(!TRIP?.currentPersonId){openExpenseIdentitySheet();return}
-  const people=expensePeople(); if(!people.length)return;
-  try{
-    await travelEditor('expense_from_reservation',{
-      reservationId,
-      paidByPersonId:TRIP.currentPersonId,
-      splitPersonIds:people.map(p=>p.id)
-    });
-    await hydratePrivateCloudData();showView('expense');
-  }catch(err){alert('無法納入花費：'+(err.code||err.message||'unknown'))}
+  const b=(TRIP.bookings||[]).find(x=>String(x.id)===String(reservationId));
+  if(!b)return;
+  const cost=expenseReviewCost(b);
+  const existing=expenseReviewExisting(b,cost);
+  if(existing){alert('這項預訂已存在帳目或疑似重複，請先核對既有紀錄。');return}
+  const cats={flight:'flight',stay:'stay',car:'car',tour:'tour',other:'other'};
+  openExpenseEditor(null,{
+    reservationId:String(b.id),
+    sourceRef:String(b._raw?.source_ref||b.id),
+    sourceType:'reservation_email',
+    title:b.title||b.provider||'預訂費用',
+    category:cats[b.type]||'other',
+    amount:cost?.amount??'',
+    currency:cost?.currency||'TWD',
+    paidByPersonId:'',
+    expenseDate:new Date().toISOString().slice(0,10),
+    note:'來自預訂 · '+String(b.provider||'')+' · '+String(b.paymentStatus||'付款狀態待確認')
+  });
+  qs('#expensePayer').value='';
+  const notice=qs('#expenseReceiptNotice');
+  if(notice)notice.textContent='預訂待審核：'+(cost?'核對金額、付款者與付款日期':'此預訂缺少正式金額，請補上實際付款金額')+'。只有已付款項目才可入帳。';
 }
 async function addExpensePerson(){
   const person=await createTripPerson();
@@ -3546,39 +4196,338 @@ async function addExpensePerson(){
 async function receiptFileToDataUrl(file){
   return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result||''));r.onerror=reject;r.readAsDataURL(file)});
 }
-async function parseReceiptFile(file){
-  if(!file)return;
-  if(!TRIP?.currentPersonId){openExpenseIdentitySheet();return}
-  const btn=qs('#receiptExpenseBtn');if(btn){btn.disabled=true;btn.textContent='辨識中…'}
-  try{
-    const dataUrl=await receiptFileToDataUrl(file);
-    const base64=String(dataUrl).split(',')[1]||'';
-    const client=window.TravelAuth?.getClient?.();if(!client)throw new Error('auth_not_ready');
-    const device=await window.TravelStore.getDevice();
-    const {data,error}=await client.functions.invoke('travel-receipt-parser',{body:{
-      tripSlug:window.TRAVEL_CONFIG.tripSlug,devicePublicId:device.device_public_id,deviceSecret:device.device_secret,
-      mimeType:file.type,base64
-    }});
-    if(error)throw error;if(data?.error)throw new Error(data.error);
-    const v=data.verifiedFields||{};
-    openExpenseEditor(null,{
-      expenseDate:v.date||new Date().toISOString().slice(0,10),
-      expenseTime:v.time||'',title:v.merchant||'',category:v.category||'other',
-      paymentMethod:v.paymentMethod||'',currency:v.currency||'ISK',amount:v.total??'',
-      paidByPersonId:TRIP.currentPersonId,
-      note:v.note||'',
-      sourceType:'receipt',receiptPath:data.receiptPath,receiptParseStatus:'parsed',
-      receiptOcr:{confidence:data.confidence,verifiedFields:v,uncertainFields:data.uncertainFields||[],visibleText:data.visibleText||[],evidence:data.evidence||{},model:data.model}
-    });
-    const notice=qs('#expenseReceiptNotice');
-    if(notice){
-      const pct=Math.round(Number(data.confidence||0)*100);
-      const uncertain=(data.uncertainFields||[]).length;
-      notice.textContent=`AI / OCR 草稿 · 信心 ${pct}%${uncertain?' · '+uncertain+' 個欄位需確認':''}。不會自動入帳。`;
-    }
-  }catch(err){alert('收據辨識失敗：'+(err.message||'unknown')+'\n請改用手動記帳。')}
-  finally{if(btn){btn.disabled=false;btn.textContent='▣ 拍收據'}}
+
+
+function receiptTripDefaultCurrency(){
+ const c=String(TRIP?.settings?.receiptCurrency||'').toUpperCase();
+ return /^[A-Z]{3}$/.test(c)?c:({'iceland-2026':'ISK','canada-2027':'CAD','kumamoto-2027':'JPY','new-zealand-2024':'NZD'}[TRIP?.slug]||'');
 }
+function receiptCurrencySourceLabel(data){
+ return data?.currencySource==='receipt'?'收據標示':data?.currencySource==='trip'?'依旅程預設':'幣別待確認';
+}
+function receiptIssueZh(issue){
+ const s=String(issue||'');
+  if(s==='currency_from_trip_default'||s==='merchant_supported_by_visible_text')return '';
+  if(s==='intermediate_bill_not_final_payment'||s==='intermediate_bill_payment_not_confirmed')return '暫結帳單，不代表已付款';
+  if(s==='payment_method_unverified')return '付款方式沒有足夠證據';
+  if(s==='ai_second_pass_items_review')return 'AI 已補讀漏掉的商品，請核對原圖';
+  if(s==='item_translation_review')return '部分商品翻譯需確認';
+ if(s.includes('evidence')||s.startsWith('missing_evidence:'))return '部分收據文字待確認';
+ if(s.includes('mismatch'))return '商品或稅額加總需要核對';
+ if(s.includes('unverified'))return '部分金額證據不完整';
+ if(s==='currency_missing_trip_default')return '請設定旅程預設幣別';
+ return '部分欄位需要人工核對';
+}
+async function setReceiptTripCurrency(currency){
+ const sel=qs('#receiptTripCurrency'),status=qs('#receiptTripCurrencyStatus');
+ const c=String(currency||'').trim().toUpperCase();
+ if(!/^[A-Z]{3}$/.test(c)){if(status)status.textContent='請選擇正確幣別';if(sel)sel.value=receiptTripDefaultCurrency();return}
+ if(sel)sel.disabled=true;if(status)status.textContent='儲存中…';
+ try{
+   const result=await travelEditor('set_trip_receipt_currency',{currency:c});
+   TRIP.settings={...(TRIP.settings||{}),receiptCurrency:result.currency||c};
+   if(result.tripVersion)TRIP.version=result.tripVersion;
+   if(status)status.textContent='已儲存 '+c+'，未印幣別的收據將使用此幣別';
+ }catch(e){if(status)status.textContent='幣別設定未儲存，請重試';if(sel)sel.value=receiptTripDefaultCurrency()}
+ finally{if(sel)sel.disabled=!canEditTrip()}
+}
+
+
+function receiptApiUsageTokens(data,kind){
+ const a=data?.usage?.primary||data?.usage||{},b=data?.usage?.secondary||{};
+ return (Number(a[kind]||0)+Number(b[kind]||0)).toLocaleString('en-US');
+}
+
+function receiptFinanceHtml(data){
+ const f=data?.finance||{},v=data?.verifiedFields||{},issues=data?.uncertainFields||[];
+ const enc=x=>escapeHtml(String(x??''));
+ const fmt=x=>x===null||x===undefined||x===''?'—':Number(x).toLocaleString('en-US',{maximumFractionDigits:2});
+ const checks=Array.isArray(f.checks)?f.checks:[];
+ const status=checks.length?(checks.every(x=>x.status==='match')?'核對一致':'金額有差異，請核對'):'資料不足，無法完全驗算';
+ const items=(f.lineItems||[]).slice(0,80).map(i=>'<tr><td>'+'<strong class=receipt-item-zh>'+enc(i.descriptionZh||i.description)+'</strong>'+(i.recovered?'<small class=receipt-item-review>AI 二次補讀 · 請核對原圖</small>':'')+((i.descriptionZh&&i.descriptionZh!==i.description)?'<small class=receipt-item-original>原文：'+enc(i.description)+'</small>':'')+'</td><td>'+enc(i.quantity??'—')+'</td><td>'+enc(fmt(i.lineTotal))+'</td></tr>').join('');
+ const taxes=(f.taxLines||[]).slice(0,12).map(i=>'<tr><td>'+enc(i.label)+'</td><td>'+enc(i.rate===null?'—':i.rate+'%')+'</td><td>'+enc(fmt(i.amount))+'</td></tr>').join('');
+ let out='<div class="receipt-review-status">'+enc(status)+' · '+enc(v.currency||'幣別待確認')+'（'+enc(receiptCurrencySourceLabel(data))+'）</div>';
+  if(data.receiptType==='intermediate_bill')out+='<p class=receipt-provisional-warning>⚠ 這是 Intermediate Bill（暫結帳單），不代表已完成付款。</p>';
+  if(f.recoveredCount)out+='<p class=receipt-recovered-notice>AI 二次補讀了 '+enc(f.recoveredCount)+' 筆商品；請比對原始收據。</p>';
+  if(f.subtotal!==null&&f.subtotal!==undefined)out+='<p>小計：'+enc(fmt(f.subtotal))+'</p>';
+ if(f.taxTotal!==null&&f.taxTotal!==undefined)out+='<p>VAT / 稅額：'+enc(fmt(f.taxTotal))+'（請勿重複加到含稅總額）</p>';
+ if(items)out+='<p>商品明細</p><table class="receipt-review-table"><thead><tr><th>品項</th><th>數量</th><th>金額</th></tr></thead><tbody>'+items+'</tbody></table>';
+ if(taxes)out+='<p>稅額明細</p><table class="receipt-review-table"><tbody>'+taxes+'</tbody></table>';
+ if(checks.length)out+='<p class="receipt-review-hint">'+checks.map(c=>enc(c.name+'：'+(c.status==='match'?'一致':'需確認'))).join(' · ')+'</p>';
+ if(issues.length)out+='<p class="receipt-review-warning">需確認：'+[...new Set(issues.map(receiptIssueZh).filter(Boolean))].slice(0,6).map(enc).join('、')+'</p>';
+ return out;
+}
+function showReceiptTestResult(data,dataUrl){
+ qs('#receiptTestOverlay')?.remove();
+ const v=data?.verifiedFields||{},f=data?.finance||{};
+ const enc=x=>escapeHtml(String(x??''));
+ const modal=document.createElement('div');modal.id='receiptTestOverlay';modal.className='receipt-test-overlay';
+ modal.innerHTML='<section class="receipt-test-panel" role="dialog" aria-modal="true" aria-label="收據 AI 試辨識結果">'+
+ '<div class="receipt-test-head"><strong>AI 試辨識（沒有入帳）</strong><button type="button" id="closeReceiptTest" aria-label="關閉">×</button></div>'+
+ '<p class="receipt-test-note">此模式不會儲存收據照片、不會建立花費。請和原始影像逐欄核對。</p>'+
+ '<img class="receipt-test-photo" alt="本次上傳的收據" src="'+dataUrl+'">'+
+ '<p class=receipt-suggested-title>建議記帳標題：<strong>'+enc(data.expenseTitle||v.merchant||'消費紀錄')+'</strong></p>'+ 
+ '<div class="receipt-test-fields"><div>店家：<b>'+enc(v.merchant||'收據未印店名')+'</b></div><div>日期：<b>'+enc(v.date||'待確認')+'</b></div>'+
+ '<div>時間：<b>'+enc(v.time||'待確認')+'</b></div><div>付款方式：<b>'+enc(v.paymentMethod||'待確認')+'</b></div>'+
+ '<div>幣別：<b>'+enc(v.currency||'待確認')+'</b>（'+enc(receiptCurrencySourceLabel(data))+'）</div><div>總額：<b>'+enc(v.total??'待確認')+'</b></div></div>'+
+ '<details open class="receipt-review-details"><summary>商品、稅額及金額驗算</summary>'+receiptFinanceHtml(data)+'</details>'+
+ '<p class="receipt-test-note">模型：'+enc(data.model||'—')+' · API 用量 '+enc(receiptApiUsageTokens(data,'input_tokens'))+' / '+enc(receiptApiUsageTokens(data,'output_tokens'))+' tokens。信心分數不代表正確率。</p>'+
+ '</section>';
+ document.body.appendChild(modal);
+ modal.querySelector('#closeReceiptTest').onclick=()=>modal.remove();
+ modal.addEventListener('click',event=>{if(event.target===modal)modal.remove()});
+}
+async function parseReceiptFile(file,testOnly=false){
+ if(!file)return;
+ if(!TRIP?.currentPersonId){openExpenseIdentitySheet();return}
+ const btn=qs(testOnly?'#receiptTestBtn':'#receiptExpenseBtn');
+ if(btn){btn.disabled=true;btn.textContent='辨識中…'}
+ try{
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('請選擇 JPG、PNG 或 WebP 照片');
+  if(file.size>6600000)throw new Error('照片大於 6.6 MB，請先縮小圖片');
+  const dataUrl=await receiptFileToDataUrl(file);
+  const base64=String(dataUrl).split(',')[1]||'';
+  const client=window.TravelAuth?.getClient?.();if(!client)throw new Error('auth_not_ready');
+  const device=await window.TravelStore.getDevice();
+  const result=await client.functions.invoke('travel-receipt-parser',{body:{
+   tripSlug:window.TRAVEL_CONFIG.tripSlug,devicePublicId:device.device_public_id,
+   deviceSecret:device.device_secret,mimeType:file.type,base64,testOnly
+  }});
+  let payload=result.data;
+  if(result.error){
+   try{payload=await result.error.context?.json?.()}catch(_){}
+   throw new Error(payload?.error||result.error.message||'receipt_api_error');
+  }
+  if(payload?.error)throw new Error(payload.error);
+  const data=payload||{},v=data.verifiedFields||{};
+  if(testOnly){showReceiptTestResult(data,dataUrl);return}
+  openExpenseEditor(null,{
+   expenseDate:v.date||'',expenseTime:v.time||'',title:v.merchant||data.expenseTitle||'',category:v.category||'other',
+   paymentMethod:data.receiptType==='intermediate_bill'?'':(v.paymentMethod||''),currency:v.currency||'',amount:v.total??'',
+   paidByPersonId:TRIP.currentPersonId,note:v.note||'',
+   sourceType:'receipt',receiptPath:data.receiptPath,receiptParseStatus:'parsed',
+   receiptOcr:{confidence:data.confidence,verifiedFields:v,uncertainFields:data.uncertainFields||[],
+    visibleText:data.visibleText||[],evidence:data.evidence||{},finance:data.finance||{},currencySource:data.currencySource,tripCurrency:data.tripCurrency,receiptType:data.receiptType,expenseTitle:data.expenseTitle,model:data.model,parseVersion:data.parseVersion}
+  });
+   qs('#expenseEditSheet')._receiptType=data.receiptType||null;
+   if(!v.date)qs('#expenseDate').value='';
+  if(!v.time)qs('#expenseTime').value='';
+  if(!v.currency)qs('#expenseCurrency').value='';
+  qs('#receiptFinanceDetails')?.remove();
+  const detail=document.createElement('details');detail.id='receiptFinanceDetails';detail.className='receipt-review-details';
+  detail.innerHTML='<summary>商品與 VAT 明細 · 展開核對</summary>'+receiptFinanceHtml(data);
+  const notice=qs('#expenseReceiptNotice');notice?.insertAdjacentElement('afterend',detail);
+  const possibleDuplicate=(v.date&&v.total!=null&&v.currency)?expenseRows().some(e=>String(e.expenseDate||'')===String(v.date)&&
+   Number(e.amount)===Number(v.total)&&String(e.currency||'').toUpperCase()===String(v.currency).toUpperCase()&&
+   String(e.title||'').toLowerCase().includes(String(v.merchant||data.expenseTitle||'').toLowerCase())):false;
+  qs('#expenseEditSheet')._receiptPotentialDuplicate=Boolean(possibleDuplicate);
+  if(notice){
+   const missing=[!v.date?'日期':null,!v.currency?'幣別':null,v.total==null?'付款總額':null].filter(Boolean);
+   notice.textContent='AI 辨識草稿，不會自動入帳。'+(data.currencySource==='trip'?' 收據未標幣別，採用旅程幣別 '+v.currency+'。':'')+
+    (missing.length?'請補填：'+missing.join('、')+'。':'')+
+     (data.receiptType==='intermediate_bill'?' ⚠ 此單為暫結帳單，請先確認實際付款。':'')+
+    (data.finance?.status==='review'?'商品／稅額加總不一致，請展開核對。':'')+
+    (possibleDuplicate?' ⚠️ 疑似與既有花費重複。':'');
+  }
+ }catch(e){
+  const msg=String(e.message||'unknown');
+  const human=msg.startsWith('duplicate_receipt')?'重複收據已攔截，沒有新增花費。':msg==='receipt_ai_not_configured'?'Supabase 尚未設定 OPENAI_API_KEY，無法啟動 AI 收據辨識；沒有產生花費。':
+   msg==='receipt_ai_failed'?'AI API 呼叫失敗，請確認模型額度及設定。':
+   msg==='invalid_receipt_ai_json'?'AI 解析格式錯誤，請重試或手動輸入。':msg;
+  alert('收據辨識未完成：'+human);
+ }finally{
+  if(btn){btn.disabled=false;btn.textContent=testOnly?'試辨識（不入帳）':'▣ 拍收據'}
+ }
+}
+
+
+
+
+const receiptBatch={rows:[],trip:'',readyCount:0,lastRefresh:0,refreshing:false};
+const batchGet=id=>receiptBatch.rows.find(x=>x.id===id);
+async function receiptQueueApi(action,payload={}){
+ const client=window.TravelAuth?.getClient?.();if(!client)throw Error('尚未登入');
+ const device=await window.TravelStore.getDevice();
+ const {data,error}=await client.functions.invoke('travel-receipt-queue',{body:{
+  tripSlug:window.TRAVEL_CONFIG.tripSlug,devicePublicId:device.device_public_id,deviceSecret:device.device_secret,action,...payload
+ }});
+ if(error){let reason=error.message||'網路錯誤';try{const x=await error.context?.json?.();if(x?.error)reason=x.error}catch(_){}throw Error(reason)}
+ if(data?.error)throw Error(data.error);return data||{};
+}
+function receiptBadgeUpdate(){
+ const n=receiptBatch.trip===window.TRAVEL_CONFIG?.tripSlug?receiptBatch.readyCount:0;
+ const nav=qs('.nav-item[data-target="expense"]');
+ if(nav){let badge=nav.querySelector('.receipt-ready-badge');
+  if(!badge){badge=document.createElement('span');badge.className='receipt-ready-badge';nav.appendChild(badge)}
+  badge.textContent=String(n);badge.hidden=!n}
+ let menu=qs('#receiptPendingBtn');
+ if(!menu&&qs('#membersBtn')){
+  menu=document.createElement('button');menu.type='button';menu.id='receiptPendingBtn';menu.className='sheet-action-card';
+  qs('#membersBtn').before(menu);menu.onclick=()=>{closeSheet();showView('expense');batchShow()}
+ }
+ if(menu){menu.hidden=!n||!canEditTrip();menu.innerHTML='<span><small>RECEIPTS</small><strong>待確認收據</strong><em>背景辨識完成，核對後才入帳</em></span><span class="trip-alert-count">'+n+'</span>'}
+ updateMailBadges();
+}
+function batchShow(){
+ let el=qs('#receiptBatchOverlay');
+ if(!el){
+  el=document.createElement('div');el.id='receiptBatchOverlay';el.className='receipt-batch-overlay';el.hidden=true;
+  el.innerHTML='<section class="receipt-batch-panel" role="dialog" aria-modal="true" aria-label="收據辨識佇列"><header><div><small>RECEIPTS</small><h2>收據辨識佇列</h2><p>上傳後背景辨識 · 完成後紅點提醒</p></div><button type="button" data-baction="close" aria-label="關閉">×</button></header><nav><strong id="receiptBatchSummary"></strong><button type="button" data-baction="add">＋ 選取照片</button><button type="button" data-baction="refresh">更新</button><button type="button" data-baction="clear-errors" class="receipt-batch-clear">清除錯誤紀錄</button></nav><div id="receiptBatchRows"></div><footer id="receiptBatchFooter">照片全部上傳完成後就能關閉 App；伺服器會繼續辨識。確認前不會正式入帳。</footer></section>';
+  document.body.appendChild(el);
+  el.addEventListener('click',async ev=>{
+   const btn=ev.target.closest('[data-baction]');if(!btn)return;
+   const action=btn.dataset.baction,id=btn.dataset.bid;
+   if(action==='close'){el.hidden=true;return}
+   if(action==='add'){batchChoose(true);return}
+   if(action==='refresh'){batchLoad(true).catch(()=>{});return}
+   if(action==='clear-errors'){await batchClearErrors();return}
+   if(action==='review'){batchReview(id);return}
+   const row=batchGet(id);if(!row)return;
+   if(action==='skip'||action==='retry'){
+    if(row.localOnly){if(action==='retry')batchChoose(true);else{row.status='skipped';batchDraw()}return}
+    try{await receiptQueueApi(action==='skip'?'skip':'retry',{jobId:id});row.status=action==='skip'?'skipped':'queued';
+     if(action==='skip'&&receiptBatch.readyCount&&row.wasReady)receiptBatch.readyCount--;
+     receiptBadgeUpdate();batchDraw();batchLoad(true).catch(()=>{})}
+    catch(e){alert('操作失敗：'+(e.message||e))}
+   }
+  });
+ }
+ el.hidden=false;batchDraw();batchLoad(true).catch(()=>{});return el;
+}
+async function batchClearErrors(){
+ const n=receiptBatch.rows.filter(x=>['duplicate','failed','skipped','error'].includes(x.status)).length;
+ if(!n){alert('沒有需要清除的錯誤、重複或略過紀錄');return}
+ if(!confirm('清除 '+n+' 筆重複、失敗或已略過紀錄？\n待確認與已成功入帳的收據都會保留。'))return;
+ const btn=qs('.receipt-batch-clear');if(btn)btn.disabled=true;
+ try{const res=await receiptQueueApi('clear_errors');receiptBatch.rows=receiptBatch.rows.filter(x=>!x.localOnly||!['duplicate','failed','skipped','error'].includes(x.status));receiptBatch.rows=receiptBatch.rows.filter(x=>!x.localOnly||!['duplicate','failed','skipped','error'].includes(x.status));await batchLoad(true);batchDraw();alert('已清除 '+(res.cleared||0)+' 筆雲端錯誤紀錄；成功收據保留備查。')}
+ catch(e){alert('清除失敗：'+(e.message||e))}finally{if(btn)btn.disabled=false}
+}
+function batchDraw(){
+ const host=qs('#receiptBatchRows'),sum=qs('#receiptBatchSummary'),footer=qs('#receiptBatchFooter');if(!host||!sum)return;
+ const count=k=>receiptBatch.rows.filter(x=>x.status===k).length;
+ const upload=count('preparing')+count('uploading'),running=count('queued')+count('processing');
+ sum.textContent='上傳中 '+upload+' · 背景辨識 '+running+' · 待確認 '+count('ready')+' · 重複 '+count('duplicate');
+ if(footer)footer.textContent=upload?'仍有 '+upload+' 張正在上傳，請等上傳完成再關閉 App。後續 AI 辨識會由伺服器完成。':'已上傳的照片可在背景辨識。離開或關閉 App 都沒關係；回來後看花費頁紅點。';
+ if(!receiptBatch.rows.length){host.innerHTML='<div class="booking-empty">目前沒有收據，按「選取照片」開始批次上傳。</div>';return}
+ const label={preparing:'讀取照片',uploading:'上傳中',queued:'排隊中',processing:'AI 辨識中',ready:'待確認',duplicate:'重複跳過',confirmed:'已入帳',skipped:'已略過',failed:'辨識失敗',error:'上傳失敗'};
+ host.innerHTML=receiptBatch.rows.map(x=>{
+  const e=escapeHtml,d=x.data||{},v=d.verifiedFields||{};
+  const title=d.expenseTitle||v.merchant||x.fileName||'收據';
+  const amt=v.total!=null?Number(v.total).toLocaleString('en-US',{maximumFractionDigits:2}):'金額待確認';
+  const photo=x.url?'<img src="'+e(x.url)+'" alt="收據預覽" loading="lazy">':'<div class="receipt-batch-photo-placeholder">▤</div>';
+  const buttons=x.status==='ready'?'<button data-baction="review" data-bid="'+e(x.id)+'" class="receipt-batch-primary">核對記帳</button><button data-baction="skip" data-bid="'+e(x.id)+'">略過</button>':
+   ['failed','error'].includes(x.status)?'<button data-baction="retry" data-bid="'+e(x.id)+'">重試</button><button data-baction="skip" data-bid="'+e(x.id)+'">略過</button>':
+   ['queued','processing'].includes(x.status)?'<button data-baction="skip" data-bid="'+e(x.id)+'">略過</button>':'';
+  const warning=x.reason||((d.receiptType==='intermediate_bill')?'暫結帳單：請確認實際付款':'');
+  return '<article class="receipt-batch-row" data-status="'+e(x.status)+'">'+photo+'<div><div class="receipt-batch-top"><strong>'+e(title)+'</strong><span>'+e(label[x.status]||x.status)+'</span></div><p>'+e((v.date||'日期待確認')+' · '+(v.currency||'幣別待確認')+' · '+amt)+'</p><small>'+e(x.fileName||'')+'</small>'+(warning?'<p class="receipt-batch-warning">'+e(warning)+'</p>':'')+
+   (x.status==='ready'?'<details><summary>商品與 VAT 明細</summary>'+receiptFinanceHtml(d)+'</details>':'')+'<div class="receipt-batch-buttons">'+buttons+'</div></div></article>';
+ }).join('');
+}
+async function batchLoad(force=false){
+ const trip=window.TRAVEL_CONFIG?.tripSlug||'';
+ if(!trip||!cloudLoaded||!canEditTrip()||!navigator.onLine)return;
+ if(receiptBatch.refreshing||(!force&&Date.now()-receiptBatch.lastRefresh<15000))return;
+ if(receiptBatch.trip!==trip){receiptBatch.trip=trip;receiptBatch.rows=[];receiptBatch.readyCount=0;receiptBadgeUpdate()}
+ receiptBatch.refreshing=true;
+ try{
+  const res=await receiptQueueApi('list');if(window.TRAVEL_CONFIG?.tripSlug!==trip)return;
+  const old=new Map(receiptBatch.rows.map(x=>[x.id,x]));
+  const server=(res.jobs||[]).map(j=>({id:j.id,trip,fileName:j.fileName,localOnly:false,file:null,url:j.previewUrl||old.get(j.id)?.url||'',
+   status:j.status,wasReady:j.status==='ready',data:j.result||{},sha:j.result?.imageSha256||'',path:j.receiptPath||'',
+   reason:j.duplicateReason||j.error||''}));
+  const local=receiptBatch.rows.filter(x=>x.localOnly&&['preparing','uploading','error','duplicate'].includes(x.status));
+  receiptBatch.rows=[...local,...server];receiptBatch.readyCount=Number(res.readyCount||0);receiptBatch.lastRefresh=Date.now();
+  receiptBadgeUpdate();batchDraw();
+ }catch(e){if(!receiptBatch.rows.length&&qs('#receiptBatchRows'))qs('#receiptBatchRows').textContent='讀取佇列失敗：'+(e.message||e)}
+ finally{receiptBatch.refreshing=false}
+}
+function batchChoose(force=false){
+ if(!canEditTrip())return;
+ if(!TRIP?.currentPersonId){openExpenseIdentitySheet();return}
+ if(!force&&receiptBatch.rows.some(x=>x.localOnly&&['preparing','uploading'].includes(x.status))){batchShow();return}
+ let input=qs('#receiptBatchInput');
+ if(!input){input=document.createElement('input');input.id='receiptBatchInput';input.type='file';input.multiple=true;input.accept='image/jpeg,image/png,image/webp';input.hidden=true;document.body.append(input);
+  input.onchange=()=>{const files=[...input.files||[]];batchAdd(files).finally(()=>{input.value=''})}}
+ input.click();
+}
+async function batchAdd(files){
+ if(!files.length)return;
+ const trip=window.TRAVEL_CONFIG.tripSlug,selected=files.slice(0,24);
+ if(receiptBatch.trip!==trip){receiptBatch.rows=[];receiptBatch.trip=trip;receiptBatch.readyCount=0}
+ const pending=selected.map(f=>({id:crypto.randomUUID(),trip,fileName:f.name||'收據',file:null,localOnly:true,url:'',status:'preparing',reason:'',data:null,sha:'',path:''}));
+ receiptBatch.rows=[...pending,...receiptBatch.rows];batchShow();
+ if(files.length>24)alert('每批最多 24 張，請分批選取');
+ await Promise.all(pending.map(async(row,i)=>{
+  const f=selected[i];if(!['image/jpeg','image/png','image/webp'].includes(f.type)||!f.size||f.size>6291456){row.status='error';row.reason='圖片須為 JPG/PNG/WebP 且不超過 6MB';batchDraw();return}
+  try{const bytes=await f.arrayBuffer();row.file=new File([bytes],f.name||'receipt.jpg',{type:f.type,lastModified:Date.now()});row.url=URL.createObjectURL(row.file);row.status='uploading'}
+  catch(e){row.status='error';row.reason='相簿讀取失敗，請重新選取';}
+  batchDraw();
+ }));
+ const work=pending.filter(x=>x.status==='uploading');let next=0;
+ async function upload(){
+  while(next<work.length){
+   const row=work[next++];if(window.TRAVEL_CONFIG.tripSlug!==trip){row.status='error';row.reason='旅程已切換';continue}
+   try{
+    const dataUrl=await receiptFileToDataUrl(row.file);
+    const r=await receiptQueueApi('enqueue',{fileName:row.fileName,mimeType:row.file.type,base64:dataUrl.split(',')[1]||''});
+    if(r.duplicate){row.status='duplicate';row.reason=r.duplicateReason||'已上傳過';row.file=null}
+    else if(r.job){row.id=r.job.id;row.status='queued';row.localOnly=false;row.path=r.job.receiptPath||'';row.file=null}
+    else throw Error('上傳回應異常');
+   }catch(e){row.status='error';row.reason=String(e.message||e).slice(0,150)}
+   batchDraw();
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(2,work.length)},()=>upload()));
+ batchLoad(true).catch(()=>{});batchDraw();
+}
+async function batchApi(){throw Error('背景辨識收據缺少雲端原圖，請重新開啟佇列')}
+setInterval(()=>{if(document.visibilityState==='visible'&&cloudLoaded)batchLoad().catch(()=>{})},30000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')batchLoad(true).catch(()=>{})});
+
+function batchReview(id){
+ const row=batchGet(id);if(!row||row.status!=='ready'||row.trip!==window.TRAVEL_CONFIG.tripSlug)return;
+ const d=row.data,v=d.verifiedFields||{};qs('#receiptBatchOverlay').hidden=true;
+ openExpenseEditor(null,{
+  expenseDate:v.date||'',expenseTime:v.time||'',title:d.expenseTitle||v.merchant||'消費紀錄',
+  category:v.category||'other',paymentMethod:d.receiptType==='intermediate_bill'?'':v.paymentMethod||'',
+  currency:v.currency||receiptTripDefaultCurrency(),amount:v.total??'',paidByPersonId:TRIP.currentPersonId,
+  note:v.note||'',sourceType:'receipt',receiptPath:row.path||'',receiptParseStatus:'parsed',receiptType:d.receiptType,
+  receiptOcr:{jobId:id,imageSha256:row.sha,receiptId:d.receiptId||null,confidence:d.confidence,verifiedFields:v,
+   uncertainFields:d.uncertainFields||[],visibleText:d.visibleText||[],evidence:d.evidence||{},
+   finance:d.finance||{},currencySource:d.currencySource,receiptType:d.receiptType,expenseTitle:d.expenseTitle,
+   model:d.model,parseVersion:d.parseVersion}
+ });
+ const sheet=qs('#expenseEditSheet');sheet._batchReceiptId=id;sheet._receiptPotentialDuplicate=false;
+ qs('#expenseEditTitle').textContent='確認收據';
+ if(!v.date)qs('#expenseDate').value='';
+ if(!v.time)qs('#expenseTime').value='';
+ const detail=document.createElement('details');detail.id='receiptFinanceDetails';detail.className='receipt-review-details';
+ detail.innerHTML='<summary>商品與 VAT 明細 · 展開核對</summary>'+receiptFinanceHtml(d);
+ qs('#expenseReceiptNotice')?.insertAdjacentElement('afterend',detail);
+ qs('#expenseReceiptNotice').textContent='批次辨識草稿，確認後才入帳。'+(d.receiptType==='intermediate_bill'?' ⚠ 暫結帳單，請確認已付款。':'');
+}
+async function batchPrepare(id,payload){
+ const row=batchGet(id);if(!row||row.status!=='ready'||row.trip!==window.TRAVEL_CONFIG.tripSlug)throw new Error('批次資料已失效');
+ if(!row.path){
+  const d=row.data,v=d.verifiedFields||{},saved=await batchApi(row.file,{storeOnly:true,receiptInfo:{
+   date:payload.expenseDate,time:payload.expenseTime,total:payload.amount,currency:payload.currency,
+   merchant:v.merchant||'',receiptId:d.receiptId||'',items:d.finance?.lineItems||[]
+  }});
+  row.path=saved.receiptPath;row.sha=saved.imageSha256||row.sha;
+ }
+ payload.receiptPath=row.path;payload.receiptParseStatus='parsed';
+ payload.receiptOcr={...(payload.receiptOcr||{}),imageSha256:row.sha,receiptId:row.data.receiptId||null};
+}
+async function batchSaved(id){const row=batchGet(id);if(row)row.status='confirmed';receiptBatch.readyCount=Math.max(0,receiptBatch.readyCount-1);receiptBadgeUpdate();batchDraw();try{await receiptQueueApi('confirm',{jobId:id})}catch(e){console.warn('Queue confirmation will reconcile',e)}await batchLoad(true)}
+
+function chooseReceiptTestPhoto(){
+ if(!canEditTrip())return;
+ let input=qs('#expenseReceiptTestInput');
+ if(!input){input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.id='expenseReceiptTestInput';input.hidden=true;document.body.append(input);
+  input.onchange=()=>{const file=input.files?.[0];if(file)parseReceiptFile(file,true);input.value=''}}
+ input.click();
+}
+
 function chooseReceiptPhoto(){
   if(!canEditTrip())return;
   let input=qs('#expenseReceiptInput');
@@ -3609,7 +4558,7 @@ function defaultChecklistTab(){
 function checklistRows(type=checklistTab||defaultChecklistTab()){
   return (Array.isArray(TRIP?.checklistItems)?TRIP.checklistItems:[])
     .filter(x=>x.listType===type)
-    .sort((a,b)=>Number(a.sortOrder||0)-Number(b.sortOrder||0));
+    .sort((a,b)=>checklistCategoryIndex(a)-checklistCategoryIndex(b)||Number(a.sortOrder||0)-Number(b.sortOrder||0)||String(a.title||'').localeCompare(String(b.title||''),'zh-Hant'));
 }
 function checklistPerson(id){return expensePeople().find(p=>String(p.id)===String(id))||null}
 function checklistShort(p){
@@ -3649,6 +4598,574 @@ function checklistFilteredRows(){
   }
   return rows;
 }
+
+
+/* V1.6.2: persisted, editable nested subgroups; null subgroup = standalone row. */
+const CHECKLIST_SUBGROUP_SUGGESTIONS={
+ '食':['食材','餐廚用具'], '衣':['禦寒裝備','貼身保暖'],
+ '行':['交通用品'], '盥洗':['頭髮護理','洗浴清潔'],
+ '藥品':['常備藥'], '娛樂':['娛樂用品'],
+ '其他':['電子與攝影','證件與現金']
+};
+const checklistGroupOpen=new Set();
+function checklistCategoryIndex(row){
+ const n=CHECKLIST_CATEGORIES.indexOf(String(row?.category||'其他'));return n<0?CHECKLIST_CATEGORIES.length:n
+}
+function checklistGroupKey(cat,subgroup){
+ return JSON.stringify([TRIP?.id||'',checklistTab,checklistTab==='pack'?checklistScope:'buy',cat,subgroup])
+}
+function checklistGroupAggregate(states){
+ if(!states.length)return 'na';
+ if(states.every(s=>s==='packed'))return 'packed';
+ if(states.every(s=>s==='packed'||s==='ready'))return 'ready';
+ if(states.some(s=>s==='packed'||s==='ready'))return 'partial';
+ return 'todo';
+}
+function checklistGroupBadge(state){
+ const label={packed:'全部已完成',ready:'全部已準備',partial:'部分完成',todo:'尚未完成',na:'不適用'}[state]||'尚未完成';
+ const icon=state==='packed'||state==='ready'?'✓':state==='partial'?'–':state==='na'?'—':'';
+ return '<span class="checklist-parent-state '+state+'" title="'+label+'" aria-hidden="true">'+icon+'</span>';
+}
+function checklistGroupProgress(items){
+ if(checklistTab==='buy'){
+  const done=items.filter(x=>x.buyStatus==='bought').length;
+  return {states:items.map(x=>x.buyStatus==='bought'?'packed':'todo'),personStates:[],text:'已買 '+done+'/'+items.length};
+ }
+ const people=checklistScope==='mine'?
+  (TRIP?.currentPersonId?[checklistPerson(TRIP.currentPersonId)].filter(Boolean):[]):expensePeople();
+ const states=[],personStates=[];
+ for(const p of people){
+  const per=items.filter(x=>packApplies(x,p.id)).map(x=>packStatusFor(x,p.id));
+  states.push(...per);personStates.push(checklistGroupAggregate(per));
+ }
+ const packed=states.filter(s=>s==='packed').length,ready=states.filter(s=>s==='ready').length;
+ return {states,personStates,text:states.length?
+  '已打包 '+packed+'/'+states.length+(ready?' · 已準備 '+ready:''):
+  (checklistScope==='mine'?'尚未設定身分':'沒有適用人員')};
+}
+function checklistGroupToolbar(keys){
+ const bar=qs('#checklistView .checklist-toolbar');if(!bar)return;
+ let btn=qs('#checklistGroupAllBtn');
+ if(!btn){btn=document.createElement('button');btn.id='checklistGroupAllBtn';btn.type='button';
+  btn.className='checklist-group-all-btn';bar.appendChild(btn)}
+ btn.hidden=!keys.length||checklistTab==='notes';if(btn.hidden)return;
+ const all=keys.every(key=>checklistGroupOpen.has(key));
+ btn.textContent=all?'全部收合':'展開全部';
+ btn.setAttribute('aria-label',all?'收合全部子清單':'展開全部子清單');
+ btn.onclick=()=>{keys.forEach(k=>{if(all)checklistGroupOpen.delete(k);else checklistGroupOpen.add(k)});renderChecklist()};
+}
+
+/* Travel OS V1.6.3 — rename a parent subgroup via its own ⋯ menu. */
+let checklistSubgroupRenameContext=null;
+let checklistSubgroupRenameBusy=false;
+function closeChecklistGroupMenus(){
+  document.querySelectorAll('.checklist-group-menu-panel').forEach(panel=>{
+    panel.hidden=true;
+    panel.parentElement?.classList.remove('menu-open');
+    panel.parentElement?.querySelector('.checklist-group-more')?.setAttribute('aria-expanded','false');
+  });
+}
+function ensureChecklistSubgroupRenameSheet(){
+  let sheet=qs('#checklistSubgroupRenameSheet');if(sheet)return sheet;
+  const backdrop=document.createElement('div');
+  backdrop.className='modal-backdrop';backdrop.id='checklistSubgroupRenameBackdrop';
+  sheet=document.createElement('aside');
+  sheet.className='edit-sheet checklist-subgroup-rename-sheet';
+  sheet.id='checklistSubgroupRenameSheet';
+  sheet.setAttribute('aria-hidden','true');
+  sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');
+  sheet.setAttribute('aria-labelledby','checklistSubgroupRenameTitle');
+  sheet.innerHTML='<div class="sheet-handle"></div>'+
+    '<div class="sheet-title"><div><span class="section-kicker">CHECKLIST</span>'+
+    '<h2 id="checklistSubgroupRenameTitle">重新命名子清單</h2>'+
+    '<p id="checklistSubgroupRenameDescription"></p></div>'+
+    '<button type="button" class="round-btn" id="closeChecklistSubgroupRename" aria-label="關閉">×</button></div>'+
+    '<form class="edit-form" id="checklistSubgroupRenameForm">'+
+    '<label><span>子清單名稱</span><input id="checklistSubgroupRenameInput" maxlength="40" autocomplete="off" required></label>'+
+    '<p class="checklist-subgroup-rename-note">將同一母清單底下所有項目一起改名，保留原有打勾狀態、備註與指派人員。</p>'+
+    '<div class="checklist-subgroup-rename-buttons">'+
+    '<button type="button" class="checklist-subgroup-rename-cancel" id="cancelChecklistSubgroupRename">取消</button>'+
+    '<button type="submit" class="edit-save-btn" id="saveChecklistSubgroupRename" disabled>儲存名稱</button></div>'+
+    '<p id="checklistSubgroupRenameStatus" class="edit-status" role="status"></p></form>';
+  document.body.append(backdrop,sheet);
+  qs('#closeChecklistSubgroupRename').onclick=closeChecklistSubgroupRenameSheet;
+  qs('#cancelChecklistSubgroupRename').onclick=closeChecklistSubgroupRenameSheet;
+  backdrop.onclick=closeChecklistSubgroupRenameSheet;
+  qs('#checklistSubgroupRenameInput').oninput=validateChecklistSubgroupRename;
+  qs('#checklistSubgroupRenameForm').onsubmit=saveChecklistSubgroupRename;
+  return sheet;
+}
+function closeChecklistSubgroupRenameSheet(){
+  if(checklistSubgroupRenameBusy)return;
+  qs('#checklistSubgroupRenameSheet')?.classList.remove('show');
+  qs('#checklistSubgroupRenameSheet')?.setAttribute('aria-hidden','true');
+  qs('#checklistSubgroupRenameBackdrop')?.classList.remove('show');
+  checklistSubgroupRenameContext=null;
+}
+
+/* Travel OS V1.6.6 — quick-add into an existing subgroup */
+function openChecklistItemInGroup(group){
+  if(!canEditTrip()||!TRIP||!group)return;
+  const type=checklistTab,cat=String(group.cat||''),sub=String(group.name||'').trim();
+  if(!['pack','buy'].includes(type)||!CHECKLIST_CATEGORIES.includes(cat)||!sub)return;
+  if(!(TRIP.checklistItems||[]).some(x=>x.listType===type&&x.category===cat&&String(x.subgroup||'').trim()===sub))return;
+  closeChecklistGroupMenus();
+  openChecklistEditor(null);
+  const sheet=qs('#checklistEditSheet');if(!sheet)return;
+  qs('#checklistCategoryInput').value=cat;
+  renderChecklistSubgroupOptions(sub,cat);
+  if(qs('#checklistSubgroupInput')?.value!==sub){
+    qs('#checklistEditStatus').textContent='找不到原子清單，請重新整理後再試。';return;
+  }
+  qs('#checklistEditTitle').textContent='新增項目';
+  qs('#checklistEditSubtitle').textContent='加入「'+sub+'」';
+  let box=qs('#checklistQuickAddContext');
+  if(!box){
+    box=document.createElement('div');box.id='checklistQuickAddContext';box.className='checklist-quick-context';
+    qs('#checklistEditForm').insertBefore(box,qs('#checklistEditForm .edit-form-grid'));
+  }
+  box.replaceChildren();
+  const path=document.createElement('div');path.className='checklist-quick-path';
+  const tag=document.createElement('span');tag.textContent=cat;
+  const arrow=document.createElement('span');arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
+  const label=document.createElement('strong');label.textContent=sub;
+  path.append(tag,arrow,label);
+  const foot=document.createElement('div');foot.className='checklist-quick-foot';
+  const myPerson=expensePeople().find(p=>String(p.id)===String(TRIP?.currentPersonId||''));
+  const info=document.createElement('span');
+  info.textContent=type==='pack'?(myPerson?'預設由 '+String(myPerson.displayName||'自己')+' 帶，可複選':'尚未設定我的身分，請選擇誰要帶'):'預設不指定購買人';
+  const more=document.createElement('button');more.type='button';more.className='checklist-quick-more';
+  more.textContent='更多設定';
+  more.onclick=()=>{
+    sheet.classList.add('checklist-group-quick-advanced');
+    more.remove();
+    qs('#checklistCategoryInput')?.focus();
+  };
+  foot.append(info,more);box.append(path);
+  if(type==='pack'){
+    const peopleFields=qs('#checklistPackFields');
+    const legend=peopleFields?.querySelector('legend');
+    if(legend)legend.textContent='誰要帶';
+    if(peopleFields)box.appendChild(peopleFields);
+  }
+  box.append(foot);
+  sheet.classList.add('checklist-group-quick-add');
+  if(type==='pack'&&!expensePeople().length){
+    sheet.classList.add('checklist-group-quick-advanced');
+    info.textContent='尚未設定旅伴，請先新增適用人員。';more.remove();
+  }
+  checklistGroupOpen.add(group.key);
+  const title=qs('#checklistTitleInput');
+  title.placeholder='輸入新項目名稱';title.focus();
+}
+
+function openChecklistSubgroupRename(group){
+  if(!canEditTrip()||!TRIP||!group)return;
+  closeChecklistGroupMenus();
+  const matches=(TRIP.checklistItems||[]).filter(x=>
+    x.listType===checklistTab&&x.category===group.cat&&
+    String(x.subgroup||'').trim()===group.name);
+  if(!matches.length)return;
+  const versions={};
+  for(const item of matches){
+    const v=Number(item.version);
+    if(!item.id||!Number.isInteger(v)||v<1){
+      alert('這份清單資料尚未同步完成，請重新整理後再試。');return;
+    }
+    versions[item.id]=v;
+  }
+  checklistSubgroupRenameContext={
+    tripId:TRIP.id,listType:checklistTab,category:group.cat,
+    subgroup:group.name,expectedVersions:versions,oldKey:group.key
+  };
+  const sheet=ensureChecklistSubgroupRenameSheet();
+  qs('#checklistSubgroupRenameDescription').textContent=
+    group.cat+' · '+group.name+'（'+matches.length+' 個子項目）';
+  qs('#checklistSubgroupRenameInput').value=group.name;
+  qs('#checklistSubgroupRenameStatus').textContent='';
+  checklistSubgroupRenameBusy=false;
+  sheet.classList.add('show');sheet.setAttribute('aria-hidden','false');
+  qs('#checklistSubgroupRenameBackdrop').classList.add('show');
+  validateChecklistSubgroupRename();
+  qs('#checklistSubgroupRenameInput').focus();
+  qs('#checklistSubgroupRenameInput').select();
+}
+function validateChecklistSubgroupRename(){
+  const ctx=checklistSubgroupRenameContext;
+  const input=qs('#checklistSubgroupRenameInput'),button=qs('#saveChecklistSubgroupRename');
+  if(!ctx||!input||!button)return false;
+  const next=input.value.trim();
+  const duplicate=(TRIP?.checklistItems||[]).some(x=>
+    x.listType===ctx.listType&&x.category===ctx.category&&
+    String(x.subgroup||'').trim()===next&&next!==ctx.subgroup);
+  const valid=Boolean(next&&next!==ctx.subgroup&&next.length<=40&&!duplicate);
+  button.disabled=!valid||checklistSubgroupRenameBusy;
+  const status=qs('#checklistSubgroupRenameStatus');
+  if(!checklistSubgroupRenameBusy&&status){
+    status.textContent=duplicate?'同一類別已有這個子清單名稱，請換一個名稱。':
+      !next?'請輸入子清單名稱。':'';
+  }
+  return valid;
+}
+async function saveChecklistSubgroupRename(event){
+  event.preventDefault();
+  if(checklistSubgroupRenameBusy||!validateChecklistSubgroupRename())return;
+  const ctx=checklistSubgroupRenameContext,next=qs('#checklistSubgroupRenameInput').value.trim();
+  const status=qs('#checklistSubgroupRenameStatus');
+  if(!ctx||String(TRIP?.id)!==String(ctx.tripId)){
+    status.textContent='旅程已切換，請重新開啟此項目。';return;
+  }
+  if(!navigator.onLine){status.textContent='重新命名需要連線，請恢復網路後再試。';return}
+  checklistSubgroupRenameBusy=true;
+  qs('#saveChecklistSubgroupRename').disabled=true;
+  qs('#cancelChecklistSubgroupRename').disabled=true;
+  status.textContent='正在更新 '+Object.keys(ctx.expectedVersions).length+' 個子項目…';
+  try{
+    const outcome=await travelEditor('rename_checklist_subgroup',{
+      listType:ctx.listType,category:ctx.category,subgroup:ctx.subgroup,
+      newSubgroup:next,expectedVersions:ctx.expectedVersions
+    });
+    if(!outcome?.ok)throw new Error(outcome?.error||'rename_failed');
+    const wasExpanded=checklistGroupOpen.delete(ctx.oldKey);
+    if(wasExpanded)checklistGroupOpen.add(checklistGroupKey(ctx.category,next));
+    checklistSubgroupRenameBusy=false;
+    qs('#cancelChecklistSubgroupRename').disabled=false;
+    closeChecklistSubgroupRenameSheet();
+    try{await hydratePrivateCloudData();showView('checklist')}
+    catch(error){
+      console.warn('Checklist rename saved; refresh needed',error);
+      alert('子清單已重新命名，但畫面尚未重新同步。請重新整理 App 查看結果。');
+    }
+  }catch(error){
+    const reason=String(error?.code||error?.message||'');
+    status.textContent=reason==='subgroup_name_exists'?'此名稱已被使用，請換一個名稱。':
+      reason==='version_conflict'||reason==='subgroup_not_found'?
+      '子項目已在另一裝置更新，請重新整理清單後再試。':
+      '重新命名失敗：'+(reason||'請檢查網路連線');
+    checklistSubgroupRenameBusy=false;
+    qs('#cancelChecklistSubgroupRename').disabled=false;
+    qs('#saveChecklistSubgroupRename').disabled=reason==='version_conflict'||reason==='subgroup_not_found';
+  }
+}
+document.addEventListener('click',e=>{
+  if(!e.target.closest?.('.checklist-group-menu'))closeChecklistGroupMenus();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(qs('#checklistSubgroupRenameSheet')?.classList.contains('show')){
+    closeChecklistSubgroupRenameSheet();return;
+  }
+  closeChecklistGroupMenus();
+});
+
+
+/* Travel OS V1.6.4: touch + mouse pointer checklist subgroup drag and drop. */
+let checklistDragState=null;
+let checklistDragSaving=false;
+let checklistDragToastTimer=0;
+function checklistDragMessage(message,isError=false){
+ let toast=qs('#checklistDragToast');
+ if(!toast){toast=document.createElement('div');toast.id='checklistDragToast';toast.setAttribute('role','status');document.body.appendChild(toast)}
+ toast.textContent=message;toast.className='checklist-drag-toast'+(isError?' error':'');
+ clearTimeout(checklistDragToastTimer);
+ checklistDragToastTimer=setTimeout(()=>{toast?.remove()},3500);
+}
+function checklistDragDestinations(type){
+ const byGroup=new Map();
+ (TRIP?.checklistItems||[]).filter(x=>x.listType===type&&x.subgroup).forEach(item=>{
+  const category=CHECKLIST_CATEGORIES.includes(item.category)?item.category:'其他',subgroup=String(item.subgroup||'').trim();
+  if(!subgroup)return;
+  const key=JSON.stringify([category,subgroup]);
+  const row=byGroup.get(key)||{category,subgroup,count:0,order:Number(item.sortOrder)||0};
+  row.count++;row.order=Math.min(row.order,Number(item.sortOrder)||0);
+  byGroup.set(key,row);
+ });
+ return [...byGroup.values()].sort((a,b)=>
+   checklistCategoryIndex(a)-checklistCategoryIndex(b)||a.order-b.order||a.subgroup.localeCompare(b.subgroup,'zh-Hant'));
+}
+function checklistDragDock(item){
+ const dock=document.createElement('aside');dock.id='checklistDragDock';
+ dock.setAttribute('role','region');dock.setAttribute('aria-label','拖曳項目的目的地');
+ const title=document.createElement('div');title.className='checklist-drag-dock-title';
+ title.textContent='移動「'+String(item.title||'項目')+'」到…';
+ const standalone=document.createElement('button');standalone.type='button';
+ standalone.className='checklist-drag-independent';
+ standalone.dataset.checklistDropKind='standalone';
+ standalone.textContent='↗ 移出子清單／獨立顯示';
+ const label=document.createElement('div');label.className='checklist-drag-dock-label';
+ label.textContent='或者拖到任一子清單';
+ const options=document.createElement('div');options.className='checklist-drag-dock-groups';
+ for(const group of checklistDragDestinations(item.listType)){
+  const btn=document.createElement('button');btn.type='button';
+  btn.className='checklist-drag-destination';btn.dataset.checklistDropKind='group';
+  btn.dataset.checklistDropCategory=group.category;btn.dataset.checklistDropSubgroup=group.subgroup;
+  const cat=document.createElement('span');cat.textContent=group.category;
+  const name=document.createElement('strong');name.textContent=group.subgroup;
+  btn.append(cat,name);options.appendChild(btn);
+ }
+ const hint=document.createElement('div');hint.className='checklist-drag-hint';
+ hint.textContent='放開即可移動 · 拖到空白處取消';
+ dock.append(title,standalone,label,options,hint);
+ document.body.appendChild(dock);
+ return dock;
+}
+function checklistDragGhost(item){
+ const el=document.createElement('div');el.id='checklistDragGhost';
+ const icon=document.createElement('span');icon.textContent='☷';
+ const text=document.createElement('span');text.textContent=String(item.title||'項目');
+ el.append(icon,text);document.body.appendChild(el);return el;
+}
+function checklistDragTargetAt(x,y){
+ const hit=document.elementFromPoint(x,y);
+ return hit?.closest?.('[data-checklist-drop-kind]')||null;
+}
+function checklistDragHighlight(element){
+ const s=checklistDragState;
+ if(!s)return;
+ if(s.target===element)return;
+ s.target?.classList.remove('checklist-drop-active');
+ s.target=element||null;
+ s.target?.classList.add('checklist-drop-active');
+}
+function checklistDragPosition(x,y){
+ const s=checklistDragState;if(!s||!s.active||s.mode!=='pointer')return;
+ s.x=x;s.y=y;
+ if(s.ghost){
+  s.ghost.style.left=Math.max(6,Math.min(window.innerWidth-190,x+13))+'px';
+  s.ghost.style.top=Math.max(6,Math.min(window.innerHeight-56,y-27))+'px';
+ }
+ checklistDragHighlight(checklistDragTargetAt(x,y));
+}
+function checklistDragScrollFrame(){
+ const s=checklistDragState;
+ if(!s||!s.active||s.mode!=='pointer')return;
+ const {x,y}=s;
+ const scrollArea=s.dock?.querySelector('.checklist-drag-dock-groups');
+ const area=scrollArea?.getBoundingClientRect();
+ let scrolled=false;
+ if(area&&x>=area.left&&x<=area.right&&y>=area.top&&y<=area.bottom){
+  const dy=y<area.top+35?-10:y>area.bottom-35?10:0;
+  if(dy){scrollArea.scrollTop+=dy;scrolled=true}
+ }else{
+  const dockTop=s.dock?.getBoundingClientRect().top||window.innerHeight;
+  const dy=y<85?-11:y>Math.min(window.innerHeight-70,dockTop-22)&&y<dockTop?11:0;
+  if(dy){window.scrollBy(0,dy);scrolled=true}
+ }
+ if(scrolled)checklistDragHighlight(checklistDragTargetAt(s.x,s.y));
+ s.raf=requestAnimationFrame(checklistDragScrollFrame);
+}
+function checklistDragActivate(s){
+ if(checklistDragState!==s||s.active||checklistDragSaving)return;
+ clearTimeout(s.longPress);s.longPress=0;s.active=true;
+ s.source?.classList.add('checklist-drag-source');
+ s.dock=checklistDragDock(s.item);s.ghost=checklistDragGhost(s.item);
+ document.body.classList.add('checklist-dragging');
+ if(s.mode==='pointer'){
+  checklistDragPosition(s.x,s.y);s.raf=requestAnimationFrame(checklistDragScrollFrame);
+ }else{
+  s.dock.querySelector('.checklist-drag-independent')?.focus();
+ }
+}
+function checklistDragCancel(){
+ const s=checklistDragState;if(!s)return null;
+ clearTimeout(s.longPress);
+ if(s.raf)cancelAnimationFrame(s.raf);
+ s.target?.classList.remove('checklist-drop-active');
+ s.source?.classList.remove('checklist-drag-source');
+ s.dock?.remove();s.ghost?.remove();
+ document.body.classList.remove('checklist-dragging');
+ checklistDragState=null;
+ return s;
+}
+async function checklistDragDrop(target){
+ const s=checklistDragCancel();if(!s||!s.active||!target||checklistDragSaving)return;
+ const isGroup=target.dataset.checklistDropKind==='group';
+ const independent=target.dataset.checklistDropKind==='standalone';
+ if(!isGroup&&!independent)return;
+ const category=isGroup?String(target.dataset.checklistDropCategory||''):String(s.item.category||'其他');
+ const subgroup=isGroup?String(target.dataset.checklistDropSubgroup||''):null;
+ if(!CHECKLIST_CATEGORIES.includes(category))return;
+ if(category===String(s.item.category)&&subgroup===(s.item.subgroup||null))return;
+ if(!navigator.onLine){checklistDragMessage('目前離線，請連線後再移動項目。',true);return}
+ if(String(TRIP?.id)!==String(s.tripId)){checklistDragMessage('旅程已切換，請重新操作。',true);return}
+ checklistDragSaving=true;
+ checklistDragMessage('正在移動「'+s.item.title+'」…');
+ try{
+  const response=await travelEditor('move_checklist_item_subgroup',{
+   id:s.item.id,baseVersion:Number(s.item.version),
+   listType:s.item.listType,category,subgroup
+  });
+  if(!response?.ok)throw Error(response?.error||'move_not_saved');
+  await hydratePrivateCloudData();
+  showView('checklist');
+  checklistDragMessage('已移動「'+s.item.title+'」'+(subgroup?' → '+subgroup:' → 獨立顯示'));
+ }catch(err){
+  const code=String(err?.code||err?.message||'');
+  checklistDragMessage(
+   code==='version_conflict'?'此項目在其他裝置已更新，請重新整理再試。':
+   code==='target_subgroup_not_found'?'目的地子清單已變更，請重新整理再試。':
+   '移動失敗，原項目未更動：'+(code||'網路錯誤'),true);
+ }finally{checklistDragSaving=false}
+}
+function checklistDragStartPointer(e,item,row,handle){
+ if(checklistDragState||checklistDragSaving||!canEditTrip()||e.pointerType==='mouse'&&e.button!==0)return;
+ const s={item,tripId:TRIP?.id,source:row,handle,
+  pointerId:e.pointerId,originX:e.clientX,originY:e.clientY,x:e.clientX,y:e.clientY,
+  mode:'pointer',active:false,longPress:0,raf:0,target:null,dock:null,ghost:null};
+ checklistDragState=s;
+ try{handle.setPointerCapture(e.pointerId)}catch(_){}
+ const delay=e.pointerType==='touch'?250:e.pointerType==='pen'?130:0;
+ if(delay)s.longPress=setTimeout(()=>checklistDragActivate(s),delay);
+ else checklistDragActivate(s);
+ e.stopPropagation();
+}
+function checklistDragPointerMove(e){
+ const s=checklistDragState;if(!s||s.mode!=='pointer'||e.pointerId!==s.pointerId)return;
+ if(!s.active){
+  if(Math.hypot(e.clientX-s.originX,e.clientY-s.originY)>12)checklistDragCancel();
+  return;
+ }
+ if(e.cancelable)e.preventDefault();
+ checklistDragPosition(e.clientX,e.clientY);
+}
+function checklistDragPointerUp(e){
+ const s=checklistDragState;if(!s||s.mode!=='pointer'||e.pointerId!==s.pointerId)return;
+ if(!s.active){checklistDragCancel();return}
+ const target=checklistDragTargetAt(e.clientX,e.clientY);
+ void checklistDragDrop(target);
+}
+function checklistDragKeyboard(e,item,row,handle){
+ if(!['Enter',' '].includes(e.key)||checklistDragState||checklistDragSaving)return;
+ e.preventDefault();e.stopPropagation();
+ const s={item,tripId:TRIP?.id,source:row,handle,mode:'keyboard',active:false,
+  longPress:0,raf:0,target:null,dock:null,ghost:null};
+ checklistDragState=s;checklistDragActivate(s);
+}
+function installChecklistDragHandles(host,rows){
+ if(!host||!canEditTrip()||!['pack','buy'].includes(checklistTab))return;
+ const byId=new Map(rows.map(x=>[String(x.id),x]));
+ host.querySelectorAll('article.checklist-item[data-checklist-id]').forEach(row=>{
+  const item=byId.get(String(row.dataset.checklistId));
+  const heading=row.querySelector('.checklist-item-title');
+  if(!item||!heading||heading.querySelector('.checklist-drag-handle'))return;
+  const handle=document.createElement('button');handle.type='button';
+  handle.className='checklist-drag-handle';handle.textContent='⠿';
+  handle.setAttribute('aria-label','拖曳「'+item.title+'」至其他子清單，手機長按，鍵盤按 Enter 選擇');
+  handle.setAttribute('title','按住拖動以移動項目');
+  heading.insertBefore(handle,heading.firstChild);
+  handle.addEventListener('pointerdown',e=>checklistDragStartPointer(e,item,row,handle));
+  handle.addEventListener('keydown',e=>checklistDragKeyboard(e,item,row,handle));
+  handle.addEventListener('contextmenu',e=>e.preventDefault());
+ });
+}
+window.addEventListener('pointermove',checklistDragPointerMove,{passive:false});
+window.addEventListener('pointerup',checklistDragPointerUp);
+window.addEventListener('pointercancel',e=>{
+ if(checklistDragState?.mode==='pointer'&&e.pointerId===checklistDragState.pointerId)checklistDragCancel();
+});
+window.addEventListener('blur',checklistDragCancel);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)checklistDragCancel()});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&checklistDragState){e.preventDefault();checklistDragCancel()}
+});
+document.addEventListener('click',e=>{
+ const target=e.target.closest?.('#checklistDragDock [data-checklist-drop-kind]');
+ if(!target||checklistDragState?.mode!=='keyboard')return;
+ e.preventDefault();void checklistDragDrop(target);
+});
+
+function groupChecklistRenderedRows(host,rows){
+ if(!host||!rows.length)return;
+ const nodes=[...host.children].filter(el=>el.matches('article.checklist-item'));
+ if(nodes.length!==rows.length)return;
+ const order=[],groups=new Map();
+ rows.forEach((item,i)=>{
+  const cat=CHECKLIST_CATEGORIES.includes(item.category)?item.category:'其他';
+  const name=String(item.subgroup||'').trim();
+  if(!name){order.push({kind:'leaf',node:nodes[i]});return}
+  const key=checklistGroupKey(cat,name);
+  if(!groups.has(key)){
+   groups.set(key,{key,cat,name,items:[],nodes:[]});
+   order.push({kind:'group',key});
+  }
+  const group=groups.get(key);group.items.push(item);group.nodes.push(nodes[i]);
+ });
+ const frag=document.createDocumentFragment(),keys=[];
+ for(let i=0;i<order.length;i++){
+  const entry=order[i];
+  if(entry.kind==='leaf'){frag.appendChild(entry.node);continue}
+  const g=groups.get(entry.key),state=checklistGroupProgress(g.items),open=checklistGroupOpen.has(g.key);
+  const wrapper=document.createElement('section');wrapper.className='checklist-group';wrapper.dataset.checklistCategory=g.cat;
+  const head=document.createElement('button');head.type='button';head.className='checklist-group-toggle';
+  const target='checklist-sub-'+(TRIP?.id||'trip').replace(/[^a-z0-9]/gi,'').slice(0,12)+
+    '-'+(checklistTab||'pack')+'-'+CHECKLIST_CATEGORIES.indexOf(g.cat)+'-'+i;
+  head.setAttribute('aria-controls',target);head.setAttribute('aria-expanded',String(open));
+  const accessible=()=>g.name+'，'+g.items.length+' 個子項目，'+state.text+'；按下'+(head.getAttribute('aria-expanded')==='true'?'收合':'展開');
+  head.setAttribute('aria-label',accessible());
+  const badges=checklistTab==='pack'&&checklistScope==='team'&&state.personStates.length>0&&state.personStates.length<=4?
+   '<span class="checklist-parent-team-status">'+state.personStates.map(checklistGroupBadge).join('')+'</span>':
+   checklistGroupBadge(checklistGroupAggregate(state.states));
+  head.innerHTML='<span class="checklist-group-mark">'+badges+'</span>'+
+   '<span class="checklist-group-title"><span class="checklist-category-tag">'+escapeHtml(g.cat)+'</span>'+
+   '<strong>'+escapeHtml(g.name)+'</strong><small>'+g.items.length+' 項</small></span>'+
+   '<span class="checklist-group-progress">'+escapeHtml(state.text)+'</span>'+
+   '<span class="checklist-group-chevron" aria-hidden="true">›</span>';
+  const body=document.createElement('div');body.id=target;body.className='checklist-group-children';
+  body.setAttribute('role','group');body.setAttribute('aria-label',g.name+'子清單');body.hidden=!open;
+  g.nodes.forEach(n=>body.appendChild(n));
+  head.onclick=()=>{const next=!checklistGroupOpen.has(g.key);
+   if(next)checklistGroupOpen.add(g.key);else checklistGroupOpen.delete(g.key);
+   body.hidden=!next;head.setAttribute('aria-expanded',String(next));
+   head.setAttribute('aria-label',accessible());checklistGroupToolbar(keys)};
+  const heading=document.createElement('div');heading.className='checklist-group-heading';
+  heading.dataset.checklistDropKind='group';
+  heading.dataset.checklistDropCategory=g.cat;
+  heading.dataset.checklistDropSubgroup=g.name;
+  heading.appendChild(head);
+  if(canEditTrip()){
+    const menu=document.createElement('div');menu.className='checklist-group-menu';
+    const dots=document.createElement('button');dots.type='button';dots.className='checklist-group-more';
+    dots.textContent='⋯';dots.setAttribute('aria-label','更多「'+g.name+'」子清單操作');
+    dots.setAttribute('aria-haspopup','menu');dots.setAttribute('aria-expanded','false');
+    const panel=document.createElement('div');panel.className='checklist-group-menu-panel';
+    panel.hidden=true;panel.setAttribute('role','menu');
+    const rename=document.createElement('button');rename.type='button';rename.setAttribute('role','menuitem');
+    rename.textContent='重新命名';
+    const add=document.createElement('button');add.type='button';add.setAttribute('role','menuitem');
+    add.textContent='＋ 新增項目';
+    panel.append(add,rename);menu.append(dots,panel);heading.appendChild(menu);
+    dots.onclick=e=>{
+      e.stopPropagation();
+      const opening=panel.hidden;closeChecklistGroupMenus();
+      panel.hidden=!opening;menu.classList.toggle('menu-open',opening);
+      dots.setAttribute('aria-expanded',String(opening));
+      if(opening)rename.focus();
+    };
+    add.onclick=e=>{e.preventDefault();e.stopPropagation();openChecklistItemInGroup(g)};
+    rename.onclick=e=>{e.preventDefault();e.stopPropagation();openChecklistSubgroupRename(g)};
+  }
+  wrapper.append(heading,body);frag.appendChild(wrapper);keys.push(g.key);
+ }
+ host.replaceChildren(frag);checklistGroupToolbar(keys);
+}
+function renderChecklistSubgroupOptions(selected='',category=''){
+ const sel=qs('#checklistSubgroupInput');if(!sel)return;
+ const cat=category||qs('#checklistCategoryInput')?.value||'其他';
+ const type=qs('#checklistEditType')?.value||'pack';
+ const found=[...(CHECKLIST_SUBGROUP_SUGGESTIONS[cat]||[]),
+  ...(TRIP?.checklistItems||[]).filter(x=>x.listType===type&&x.category===cat).map(x=>String(x.subgroup||'').trim())];
+ if(selected)found.push(String(selected));
+ const groups=[...new Set(found.filter(Boolean))];
+ sel.innerHTML='<option value="">不加入子清單（獨立顯示）</option>'+
+  groups.map(x=>'<option value="'+escapeHtml(x)+'">'+escapeHtml(x)+'</option>').join('')+
+  '<option value="__new__">＋ 新增子清單…</option>';
+ sel.value=selected&&groups.includes(String(selected))?String(selected):'';
+ const custom=qs('#checklistSubgroupCustomWrap');
+ if(custom)custom.hidden=true;
+ const input=qs('#checklistSubgroupCustom');
+ if(input)input.value='';
+}
+
 function checklistPackMeta(item){
   const bits=[item.category||'其他'];
   if(item.note)bits.push(item.note);
@@ -3695,7 +5212,9 @@ function renderChecklistPack(){
       ${canEditTrip()?`<button type="button" class="checklist-edit-btn" data-edit-checklist="${escapeHtml(item.id)}" aria-label="編輯"><span class="checklist-edit-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>`:''}
     </article>`;
   }).join('');
+  groupChecklistRenderedRows(host,rows);
   bindChecklistRows();
+  installChecklistDragHandles(host,rows);
 }
 function buyPersonLabel(personId,customName){
   const p=checklistPerson(personId);
@@ -3730,7 +5249,9 @@ function renderChecklistBuy(){
       ${canEditTrip()?`<button type="button" class="checklist-edit-btn" data-edit-checklist="${escapeHtml(item.id)}" aria-label="編輯"><span class="checklist-edit-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>`:''}
     </article>`;
   }).join('');
+  groupChecklistRenderedRows(host,rows);
   bindChecklistRows();
+  installChecklistDragHandles(host,rows);
 }
 function travelNoteSharerName(note){
   const userId=String(note?.createdByUserId||'');
@@ -4035,6 +5556,7 @@ function renderChecklist(){
   }
 
   renderChecklistFilters();
+  checklistGroupToolbar([]);
   renderChecklistPersonHead();
   if(checklistTab==='pack')renderChecklistPack();
   else if(checklistTab==='buy')renderChecklistBuy();
@@ -4314,6 +5836,7 @@ function ensureChecklistEditor(){
         <label class="checklist-quantity-field"><span>數量</span><input id="checklistQuantityInput" maxlength="40" placeholder="1 / 2盒"></label>
       </div>
       <label><span>品項</span><input id="checklistTitleInput" maxlength="180" required placeholder="要帶或要買的東西"></label>
+      <div class="checklist-subgroup-field"><label><span>子清單</span><select id="checklistSubgroupInput"></select></label><label id="checklistSubgroupCustomWrap" hidden><span>新增子清單名稱</span><input id="checklistSubgroupCustom" maxlength="40" placeholder="例如 食材、貼身保暖"></label><small>不加入子清單會獨立顯示；同一子清單的項目可以收合。</small></div>
       <label><span>備註</span><textarea id="checklistNoteInput" rows="3" placeholder="哪裡買、品牌、尺寸、提醒…"></textarea></label>
       <div id="checklistPackFields">
         <fieldset class="expense-split-fieldset checklist-people-fieldset">
@@ -4341,6 +5864,12 @@ function ensureChecklistEditor(){
   qs('#closeChecklistEdit').onclick=close;backdrop.onclick=close;
   qs('#checklistEditForm').onsubmit=saveChecklistEditor;
   qs('#deleteChecklistItemBtn').onclick=deleteChecklistEditor;
+  qs('#checklistCategoryInput').onchange=()=>renderChecklistSubgroupOptions('',qs('#checklistCategoryInput').value);
+  qs('#checklistSubgroupInput').onchange=()=>{
+    const other=qs('#checklistSubgroupInput').value==='__new__';
+    qs('#checklistSubgroupCustomWrap').hidden=!other;
+    if(other)qs('#checklistSubgroupCustom').focus();
+  };
   qs('#checklistBuyerSelect').onchange=syncChecklistEditorFields;
   return sheet;
 }
@@ -4358,6 +5887,15 @@ function syncChecklistEditorFields(){
 function openChecklistEditor(row=null){
   if(!canEditTrip())return;
   const sheet=ensureChecklistEditor();
+  sheet.classList.remove('checklist-group-quick-add','checklist-group-quick-advanced');
+  const existingPeopleFields=qs('#checklistPackFields'),buyFields=qs('#checklistBuyFields');
+  if(existingPeopleFields&&buyFields&&existingPeopleFields.parentElement!==qs('#checklistEditForm')){
+    buyFields.parentElement?.insertBefore(existingPeopleFields,buyFields);
+  }
+  const assigneeLegend=qs('#checklistPackFields legend');
+  if(assigneeLegend)assigneeLegend.textContent='適用對象';
+  qs('#checklistQuickAddContext')?.remove();
+  qs('#checklistTitleInput').placeholder='要帶或要買的東西';
   const type=row?.listType||checklistTab||defaultChecklistTab();
   qs('#checklistEditId').value=row?.id||'';
   qs('#checklistEditVersion').value=row?.version||1;
@@ -4366,11 +5904,14 @@ function openChecklistEditor(row=null){
   qs('#checklistEditSubtitle').textContent=type==='pack'?'空白 → 已準備 → 已打包 循環切換':'未買 → 已買，購買地點直接寫在備註。';
   const category=CHECKLIST_CATEGORIES.includes(row?.category)?row.category:'其他';
   qs('#checklistCategoryInput').value=category;
+  renderChecklistSubgroupOptions(row?.subgroup||'',category);
   qs('#checklistTitleInput').value=row?.title||'';
   qs('#checklistQuantityInput').value=row?.quantity||'';
   qs('#checklistNoteInput').value=row?.note||'';
-  const selected=(row?.assignedPersonIds||[]).map(String);
-  renderChecklistAssignedPeople(selected,(row?.assignmentMode||'all')==='all');
+  const myId=String(TRIP?.currentPersonId||'');
+  const meInTrip=Boolean(myId&&expensePeople().some(p=>String(p.id)===myId));
+  const selected=row?(row.assignedPersonIds||[]).map(String):(type==='pack'&&meInTrip?[myId]:[]);
+  renderChecklistAssignedPeople(selected,row?(row.assignmentMode||'all')==='all':false);
   const buyerCustom=Boolean(row?.buyerCustomName&&!row?.buyerPersonId);
   qs('#checklistBuyerSelect').innerHTML=personSelectOptions(row?.buyerPersonId||'');
   qs('#checklistBuyerSelect').value=buyerCustom?'__custom__':(row?.buyerPersonId||'');
@@ -4388,6 +5929,9 @@ async function saveChecklistEditor(e){
   const assigned=[...qs('#checklistAssignedPeople').querySelectorAll('[data-checklist-person]:checked')].map(x=>x.value);
   const assignmentMode=type==='pack'&&qs('#checklistSelectAll')?.checked?'all':'specific';
   if(type==='pack'&&!assigned.length){status.textContent='至少選一位旅伴，或使用全選。';return}
+  const selectedSubgroup=qs('#checklistSubgroupInput')?.value||'';
+  const subgroup=selectedSubgroup==='__new__'?String(qs('#checklistSubgroupCustom')?.value||'').trim():selectedSubgroup;
+  if(selectedSubgroup==='__new__'&&!subgroup){status.textContent='請輸入子清單名稱。';return;}
   const buyerSel=qs('#checklistBuyerSelect').value;
   const forSel=qs('[data-checklist-wanted-by]:checked')?.value||'';
   const item={
@@ -4395,6 +5939,7 @@ async function saveChecklistEditor(e){
     baseVersion:Number(qs('#checklistEditVersion').value||1),
     listType:type,
     category:CHECKLIST_CATEGORIES.includes(qs('#checklistCategoryInput').value)?qs('#checklistCategoryInput').value:'其他',
+    subgroup,
     title:qs('#checklistTitleInput').value.trim(),
     quantity:type==='buy'?qs('#checklistQuantityInput').value.trim():'',
     note:qs('#checklistNoteInput').value.trim(),
@@ -4431,6 +5976,7 @@ function renderAll(){
   renderExpenses();
   renderChecklist();
   renderChecklistHome();
+  prepRenderCard();
   renderBottomNavIcons();
   if(map)renderMapDay();
   syncEditModeChrome();
@@ -4473,6 +6019,8 @@ if(qs('#travelNotesSearch'))qs('#travelNotesSearch').oninput=e=>{
 };
 if(qs('#addExpenseBtn'))qs('#addExpenseBtn').onclick=()=>openExpenseEditor();
 if(qs('#receiptExpenseBtn'))qs('#receiptExpenseBtn').onclick=chooseReceiptPhoto;
+if(qs('#receiptUploadBtn'))qs('#receiptUploadBtn').onclick=batchChoose;
+if(qs('#receiptTripCurrency'))qs('#receiptTripCurrency').onchange=e=>setReceiptTripCurrency(e.target.value);
 if(qs('#expenseIdentityBtn'))qs('#expenseIdentityBtn').onclick=openExpenseIdentitySheet;
 if(qs('#addExpensePersonBtn'))qs('#addExpensePersonBtn').onclick=addExpensePerson;
 qs('#routeSlider').oninput=e=>{clearRouteTimer();updateRouteAt(+e.target.value)};
@@ -4542,6 +6090,7 @@ function closeSheet(){qs('#tripSheet').classList.remove('show');qs('#sheetBackdr
 qs('#closeSheet').onclick=closeSheet;
 qs('#sheetBackdrop').onclick=closeSheet;
 qs('#weatherBtn').onclick=openWeatherSheet;
+setupHeroMetricInteractions();
 qs('#closeWeather').onclick=closeWeatherSheet;
 qs('#weatherBackdrop').onclick=closeWeatherSheet;
 qs('#demoModeToggle').onclick=toggleDemoMode;
@@ -4564,7 +6113,11 @@ if(qs('#moreResync')) qs('#moreResync').onclick=async()=>{
   moreSyncRunning=true;
   const btn=qs('#moreResync');btn.disabled=true;
   try{
-    // Explicit sync always tests real Supabase connectivity; navigator.onLine can be stale.
+    if(!navigator.onLine){
+      cloudSyncState='cache';
+      cloudLastError='目前為離線狀態，旅程仍保存在本機。連上網路後可重新檢查登入。';
+      return;
+    }
     cloudSyncState='syncing';
     cloudLastError='正在檢查這個 App 的雲端登入狀態…';
     syncMoreStatus();
@@ -4943,6 +6496,7 @@ async function maybeOpenIncomingShare(){
     alert('此旅程沒有新增筆記權限，請選擇可編輯的旅程。');
     return;
   }
+  if(prepLooksLikeTicket(payload)){clearIncomingShare();showView('booking');prepImport([payload.title,payload.text].filter(Boolean).join('\n'),payload.url);return;}
   checklistTab='notes';checklistCategory='all';
   try{localStorage.setItem('travelChecklistTab','notes')}catch(_){}
   showView('checklist');renderChecklist();
@@ -5025,6 +6579,7 @@ async function hydratePrivateCloudData(){
     updateDemoModeUI();
     renderAll();
     updateEditAvailability();
+    batchLoad(true).catch(()=>{});
     setTimeout(maybeOpenIncomingShare,80);
     if(!TRIP?.currentPersonId&&!expenseIdentityPrompted){
       const activeExpense=qs('#expenseView')?.classList.contains('active');
@@ -5333,7 +6888,7 @@ async function renderTripChooser(){
     showChooserTrips(list,trips);
     const canCreate=!sharePayload&&!missingShare&&trips.some(t=>t.role==='owner');
     const newBtn=qs('#newTripBtn');if(newBtn)newBtn.hidden=!canCreate;
-    status.textContent=sharePayload?'選擇旅程後會立即將文章儲存到「筆記」。':'';
+    status.textContent=sharePayload?'選擇旅程後，文章會存至筆記，機場接送票券會開啟預訂匯入。':'';
   }catch(err){
     console.warn(err);
     const cached=shareEditableTrips(await window.TravelStore?.listTrips?.().catch(()=>[]));
@@ -5354,7 +6909,7 @@ function pendingMailCount(){
   return canEditTrip()&&Array.isArray(TRIP?.mailImports)?TRIP.mailImports.length:0;
 }
 function updateMailBadges(){
-  const count=pendingMailCount()+tripPlaceAlerts().length;
+  const count=pendingMailCount()+tripPlaceAlerts().length+(cloudLoaded&&TRIP?.id?prepRows().filter(r=>r.dueNow).length:0)+(receiptBatch.trip===window.TRAVEL_CONFIG?.tripSlug?receiptBatch.readyCount:0);
   const targets=[qs('#heroMenuBtn'),qs('#tripMenuBtn'),...qsa('.subview-menu-btn')].filter(Boolean);
   targets.forEach(btn=>{
     let badge=btn.querySelector('.menu-mail-badge');
@@ -6042,7 +7597,7 @@ function openPlaceAlertReview(){
       <div class="place-alert-review-actions">
         <button type="button" class="mini-btn" data-place-alert-view="${index}">查看行程</button>
         ${changed?`<button type="button" class="mini-btn" data-place-alert-keep="${index}">保留未確認</button>`:''}
-        ${changed&&canEditTrip()?`<button type="button" class="mini-btn place-alert-ack" data-place-alert-ack="${index}" >已確認這項變動</button>`:''}
+        ${changed&&canEditTrip()?`<button type="button" class="mini-btn place-alert-ack" data-place-alert-ack="${index}" ${!navigator.onLine?'disabled title="離線時不可標記已讀"':''}>已確認這項變動</button>`:''}
       </div><small class="place-alert-review-status" data-place-alert-status="${index}" role="status"></small>
     </section>`;
   }).join('');
@@ -6059,7 +7614,7 @@ function openPlaceAlertReview(){
   });
   host.querySelectorAll('[data-place-alert-ack]').forEach(btn=>btn.onclick=async()=>{
     const alert=alerts[Number(btn.dataset.placeAlertAck)];
-    if(!alert?.itemId||!canEditTrip())return;
+    if(!alert?.itemId||!canEditTrip()||!navigator.onLine)return;
     const status=host.querySelector(`[data-place-alert-status="${btn.dataset.placeAlertAck}"]`);
     btn.disabled=true;if(status)status.textContent='正在確認這筆變動…';
     try{
@@ -6067,19 +7622,7 @@ function openPlaceAlertReview(){
       const loaded=await hydratePrivateCloudData();
       if(!loaded)throw new Error('已提交確認，但重新讀取失敗，請重新查看');
       openPlaceAlertReview();
-    }catch(err){
-      const reason=String(err?.code||err?.message||'網路錯誤');
-      if(status){
-        if(reason.includes('已提交確認')){
-          status.textContent='已送出確認，但重新讀取尚未成功；請重新開啟提醒檢查。';
-        }else if(!navigator.onLine||/auth_not_ready|unauthorized|invalid.*session|network|fetch|timeout|connection|failed to fetch|edge_function_error/i.test(reason)){
-          status.textContent='無法連上雲端或登入尚未恢復；請到「更多 → 資料與同步」重新同步後再試。提醒仍保留。';
-        }else{
-          status.textContent='確認失敗：'+reason+'；提醒仍保留。';
-        }
-      }
-      btn.disabled=false;
-    }
+    }catch(err){if(status)status.textContent='無法確認：'+String(err?.code||err?.message||'網路錯誤');btn.disabled=false;}
   });
   sheet.classList.add('show');qs('#placeAlertReviewBackdrop').classList.add('show');sheet.setAttribute('aria-hidden','false');
 }
@@ -6780,7 +8323,14 @@ async function importGoogleMapIntoEditor(){
   if(!url){status.textContent='請先貼上 Google Maps 連結。';return}
   status.textContent='解析 Google Maps 連結中…';
   try{
-    const data=await travelEditor('resolve_google_map',{url});
+    const hintedLat=Number(qs('#editItemLat')?.value);
+    const hintedLng=Number(qs('#editItemLng')?.value);
+    const data=await travelEditor('resolve_google_map',{
+      url,
+      title:String(qs('#editItemName')?.value||'').trim(),
+      lat:Number.isFinite(hintedLat)?hintedLat:null,
+      lng:Number.isFinite(hintedLng)?hintedLng:null
+    });
     if(!data?.ok) throw new Error(data?.error||'map_resolve_failed');
 
     const nameInput=qs('#editItemName');
@@ -7368,47 +8918,48 @@ async function deleteCurrentBooking(){
   catch(err){qs('#bookingEditStatus').textContent='刪除失敗：'+err.message}
 }
 
+const publicShareDefaults={exact_dates:false,hotel_location:false,reservation_secrets:false,itinerary:true,price:true};
+function shareSettings(){return Object.fromEntries(Object.keys(publicShareDefaults).map(k=>[k,qs('#share-'+k).checked]))}
+function setShareSettings(p={}){for(const k of Object.keys(publicShareDefaults)){const el=qs('#share-'+k);el.checked=p[k]??publicShareDefaults[k];qs('[data-share-label="'+k+'"]').textContent=el.checked?'顯示':'隱藏'}}
+function shareFeedback(text){qs('#publicShareFeedback').textContent=text}
+function canonicalPublicUrl(raw){try{const u=new URL(raw);const token=u.searchParams.get('share');return token&&/^[a-f0-9]{48}$/i.test(token)?'https://mtravel.pages.dev/travel-os/public.html?share='+token:''}catch(_){return ''}}
+function shareBusy(b){for(const el of qs('#publicShareSheet').querySelectorAll('input[type=checkbox],#createPublicShare,#resetPublicShare,#savePublicSharePermissions,#revokePublicShare'))el.disabled=b}
+function confirmShareSettings(p){return !(p.reservation_secrets||p.hotel_location)||confirm('注意：公開連結可被任何持有者轉傳。您已選擇分享住宿精確位置或訂位代碼、PIN、聯絡資料，確定公開？')}
 async function loadPublicShareStatus(){
-  const status=qs('#publicShareStatus');
-  try{
-    const data=await tripAdmin('public_share_status');
-    const active=Boolean(data?.active);
-    if(status) status.textContent=active?'已開啟':'尚未開啟';
-    qs('#publicShareInactive').hidden=active;
-    qs('#publicShareActive').hidden=!active;
-    if(active){
-      // Token itself is never returned by status lookup. Existing links can only
-      // be copied in the browser session that created/reset them.
-      const cached=localStorage.getItem('travelPublicShareUrl:'+window.TRAVEL_CONFIG.tripSlug)||'';
-      qs('#publicShareUrl').value=cached;
-      qs('#copyPublicShare').disabled=!cached;
-      qs('#publicShareMessage').textContent=cached?'':'安全起見，伺服器只保存 token hash；若要重新取得可分享網址，請按「重設連結」。';
-    }
-    return active;
-  }catch(err){
-    if(status) status.textContent='讀取失敗';
-    return false;
+ const status=qs('#publicShareStatus');shareBusy(true);shareFeedback('讀取中…');
+ qs('#publicShareInactive').hidden=true;qs('#publicShareActive').hidden=true;qs('#publicShareUrl').value='';
+ try{
+  const data=await tripAdmin('public_share_status'),active=Boolean(data?.active);
+  setShareSettings(data?.share?.permissions||{});
+  if(status)status.textContent=active?'已開啟':'尚未開啟';
+  qs('#publicShareInactive').hidden=active;qs('#publicShareActive').hidden=!active;
+  if(active){
+   const key='travelPublicShareUrl:'+window.TRAVEL_CONFIG.tripSlug;
+   const cached=canonicalPublicUrl(localStorage.getItem(key)||'');
+   qs('#publicShareUrl').value=cached;qs('#copyPublicShare').disabled=!cached;
+   if(cached)localStorage.setItem(key,cached);
+   qs('#publicShareMessage').textContent=cached?'':'請重設連結以取得網址。';
   }
+  shareFeedback('');shareBusy(false);return active;
+ }catch(err){if(status)status.textContent='讀取失敗';shareFeedback('讀取失敗，請關閉後重新開啟。');return false}
 }
-
 async function createOrResetPublicShare(){
-  const msg=qs('#publicShareMessage');
-  if(msg) msg.textContent='建立中…';
-  try{
-    const data=await tripAdmin('create_public_share');
-    const url=data?.url||'';
-    if(url){
-      localStorage.setItem('travelPublicShareUrl:'+window.TRAVEL_CONFIG.tripSlug,url);
-      qs('#publicShareUrl').value=url;
-      qs('#copyPublicShare').disabled=false;
-    }
-    qs('#publicShareInactive').hidden=true;
-    qs('#publicShareActive').hidden=false;
-    qs('#publicShareStatus').textContent='已開啟';
-    if(msg) msg.textContent='公開連結已建立。舊連結（若有）已失效。';
-  }catch(err){
-    if(msg) msg.textContent='建立失敗：'+(err.message||'unknown');
-  }
+ const p=shareSettings();if(!confirmShareSettings(p))return;
+ shareBusy(true);shareFeedback('建立中…');
+ try{
+  const data=await tripAdmin('create_public_share',{permissions:p});
+  const url=canonicalPublicUrl(data?.url||'');if(!url)throw Error('invalid_share_url');
+  localStorage.setItem('travelPublicShareUrl:'+window.TRAVEL_CONFIG.tripSlug,url);
+  qs('#publicShareUrl').value=url;qs('#copyPublicShare').disabled=false;
+  qs('#publicShareInactive').hidden=true;qs('#publicShareActive').hidden=false;
+  qs('#publicShareStatus').textContent='已開啟';qs('#publicShareMessage').textContent='公開連結已建立。舊連結（若有）已失效。';
+  shareFeedback('');setShareSettings(data.share.permissions);
+ }catch(err){shareFeedback('建立失敗：'+(err.message||'unknown'))}finally{shareBusy(false)}
+}
+async function savePublicSharePermissions(){
+ const p=shareSettings();if(!confirmShareSettings(p))return;
+ shareBusy(true);shareFeedback('儲存中…');
+ try{const data=await tripAdmin('update_public_share_permissions',{permissions:p});setShareSettings(data.share.permissions);qs('#copyPublicShare').disabled=!qs('#publicShareUrl').value;shareFeedback('分享設定已儲存，連結不變。')}catch(err){shareFeedback('儲存失敗：'+err.message)}finally{shareBusy(false)}
 }
 
 async function revokePublicShare(){
@@ -7591,6 +9142,8 @@ qs('#publicShareBtn').onclick=openPublicShareSheet;
 qs('#closePublicShare').onclick=closePublicShareSheet;
 qs('#publicShareBackdrop').onclick=closePublicShareSheet;
 qs('#createPublicShare').onclick=createOrResetPublicShare;
+qs('#savePublicSharePermissions').onclick=savePublicSharePermissions;
+for(const el of document.querySelectorAll('[data-share-permission]'))el.onchange=()=>{qs('[data-share-label="'+el.dataset.sharePermission+'"]').textContent=el.checked?'顯示':'隱藏';qs('#copyPublicShare').disabled=true;shareFeedback('尚未儲存，請建立連結或儲存分享設定。')};
 qs('#resetPublicShare').onclick=()=>{if(confirm('重設公開連結？舊連結會立即失效。')) createOrResetPublicShare()};
 qs('#revokePublicShare').onclick=revokePublicShare;
 qs('#copyPublicShare').onclick=async()=>{
@@ -7709,45 +9262,3 @@ setInterval(()=>{
   renderAll();
 },60000);
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('service-worker.js').catch(()=>{});
-
-/* travel-cloud-session-foreground-recovery-20261021-v1
-   Never replace local changes from background recovery. */
-(()=>{
-  let running=false,lastAttemptAt=0,scheduled=null;
-  const attempt=async()=>{
-    if(running||document.visibilityState==='hidden'||!window.TRAVEL_CONFIG?.tripSlug)return;
-    if(cloudSyncState==='synced'||cloudSyncState==='syncing')return;
-    const snap=window.TravelAuth?.snapshot?.();
-    if(!snap||!['offline_ready','ready'].includes(snap.state))return;
-    if(Date.now()-lastAttemptAt<120000)return;
-    try{
-      const pending=await window.TravelStore?.getPendingOperations?.();
-      if(Array.isArray(pending)&&pending.length){
-        cloudLastError='尚有未同步的本機修改；自動恢復暫停，資料保留原狀。請至資料與同步查看。';
-        syncMoreStatus();return;
-      }
-    }catch(_){return;}
-    running=true;lastAttemptAt=Date.now();
-    try{
-      const result=await syncWithDeadline(
-        window.TravelAuth?.tryRestoreCloudSession?.()||Promise.resolve({ok:false,reason:'auth_module_unavailable'}),
-        22000,'auth_restore_timeout'
-      );
-      cloudLastError=result?.ok
-        ?'已恢復雲端登入，正在下載最新旅程…'
-        :'自動恢復登入尚未成功（'+String(result?.reason||'unknown')+'）。本機資料保留；請按「重新同步」查看詳細結果。';
-      syncMoreStatus();
-    }catch(err){
-      cloudLastError='自動恢復登入失敗（'+String(err?.message||'network_error')+'）；本機資料保留。';
-      syncMoreStatus();
-    }finally{running=false;}
-  };
-  const schedule=(delay=1800)=>{
-    if(scheduled)clearTimeout(scheduled);
-    scheduled=setTimeout(()=>{scheduled=null;attempt().catch(()=>{});},delay);
-  };
-  window.addEventListener('pageshow',()=>schedule(5000));
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(1800);});
-  window.addEventListener('online',()=>schedule(1800));
-  schedule(12000);
-})();

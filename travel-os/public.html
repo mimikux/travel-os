@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="strict-origin">
+  <meta name="theme-color" content="#173c35">
+  <title>Travel OS · Public Trip</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="public.css?v=20261209-public-v6">
+</head>
+<body>
+  <div class="public-shell">
+    <header class="public-topbar">
+      <div>
+        <span class="eyebrow">TRAVEL OS · PUBLIC</span>
+        <h1 id="tripTitle">旅程分享</h1>
+      </div>
+      <span class="privacy-badge">公開分享</span>
+    </header>
+
+    <main id="publicApp" hidden>
+      <section class="hero" id="hero">
+        <div class="hero-shade"></div>
+        <div class="hero-copy">
+          <span class="hero-day" id="heroDay">D0</span>
+          <h2 id="heroTitle">旅程</h2>
+          <p>依分享者設定顯示內容</p>
+        </div>
+        <div class="hero-stats">
+          <div><small>里程</small><strong id="heroKm">—</strong></div>
+          <div><small>駕車</small><strong id="heroDrive">—</strong></div>
+          <div><small>日出</small><strong id="heroSunrise">—</strong></div>
+          <div><small>日落</small><strong id="heroSunset">—</strong></div>
+        </div>
+      </section>
+
+      <div class="day-strip" id="dayStrip"></div>
+
+      <section class="section" id="itinerarySection">
+        <div class="section-head">
+          <div><span class="eyebrow">ITINERARY</span><h2>當日行程</h2></div>
+          <span class="safe-note">依分享設定</span>
+        </div>
+        <div class="timeline" id="timeline"></div>
+      </section>
+
+      <section class="section map-section">
+        <div class="section-head">
+          <div><span class="eyebrow">ROUTE MAP</span><h2>行程地圖</h2></div>
+          <span class="safe-note">依分享設定</span>
+        </div>
+        <div class="map-controls"><div class="map-toolbar"><strong>選擇地圖日期（可複選）</strong><button id="mapToday" type="button">當日</button><button id="mapAll" type="button">全選</button><button id="mapClear" type="button">清除</button></div><div class="day-strip" id="mapDays"></div><div class="map-total" id="mapTotal" aria-live="polite"></div></div>
+        <div id="publicMap"></div><div id="routeActions" class="route-actions"></div>
+        <p id="tileStatus" class="map-note" hidden>底圖暫時無法載入，仍可使用路線與 Google Maps 導航。</p><p class="map-note route-status">依分享設定顯示路線。</p>
+      </section>
+    <section class="section" id="reservationSection"><h2>公開預訂資訊</h2><div class="timeline" id="publicReservations"></div></section>
+      <nav class="public-tabs" aria-label="公開行程分頁"><button data-tab="itinerary" aria-pressed="true"><span>☷</span>行程</button><button data-tab="map" aria-pressed="false"><span>⌖</span>地圖</button><button data-tab="reservations" aria-pressed="false"><span>▤</span>預訂</button></nav></main>
+
+    <section class="loading-card" id="loadingCard">
+      <div class="spinner"></div>
+      <h2>讀取公開行程</h2>
+      <p>正在載入分享內容…</p>
+    </section>
+
+    <section class="loading-card error" id="errorCard" hidden>
+      <h2>這個分享連結無法使用</h2>
+      <p id="errorText">可能已停止分享或連結已更新。</p>
+    </section>
+
+    <footer>Travel OS · Public itinerary</footer>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/dist/umd/supabase.min.js"></script>
+  <script src="config.js?v=20261209-public-v6"></script>
+  <script src="public.js?v=20261209-public-v6"></script>
+</body>
+</html>
