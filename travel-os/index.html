@@ -521,7 +521,7 @@
 
 
 
-          <details class="more-version-history"><summary>更新紀錄 · V1.6.26 <span>2026/12/20</span></summary><ul><li>花費新增待確認頁籤，核對付款與分帳後確認入帳。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.25 <span>2026/12/20</span></summary><ul><li>住宿已訂晚數與出發前再確認分開顯示，新增國際駕照／日文譯本提醒並放大分類進度。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.24 <span>2026/12/19</span></summary><ul><li>旅程準備提醒新增四個分類頁籤與分類進度，保留原始提醒與預訂自動核對。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.23 <span>2026/12/19</span></summary><ul><li>肯驛票券已實測驗證碼登入，完整匯入接送資訊與付款／取消條款。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.22 <span>2026/12/19</span></summary><ul><li>新增旅程準備提醒、預訂自動比對與肯驛票券快速匯入。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.21 <span>2026/12/19</span></summary><ul><li>景點資料自動補充與導航功能改善，修正版本顯示。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.20 <span>2026/12/07</span></summary><ul><li>公開分享改用 Cloudflare 正式站，新增五項分享權限。</li></ul></details><details class="more-version-history" id="moreVersionHistoryV1619"><summary>更新紀錄 · V1.6.19 <span>2026/11/17</span></summary><ul><li>花費新增「旅途中」分頁，顯示非預訂信件來源的實際花費。</li><li>收據佇列可一鍵清除重複、辨識失敗及已略過紀錄，成功與待確認收據保留。</li><li>重複判斷依圖片 SHA-256 與收據內容多欄位比對，並非依檔名或檔案大小。</li></ul></details>
+          <details class="more-version-history"><summary>更新紀錄 · V1.6.27 <span>2026/12/20</span></summary><ul><li>旅程結束後停止準備提醒；旅途中只提醒未過日期的項目，住宿晚數與額外確認提醒分開計算。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.26 <span>2026/12/20</span></summary><ul><li>花費新增待確認頁籤，核對付款與分帳後確認入帳。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.25 <span>2026/12/20</span></summary><ul><li>住宿已訂晚數與出發前再確認分開顯示，新增國際駕照／日文譯本提醒並放大分類進度。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.24 <span>2026/12/19</span></summary><ul><li>旅程準備提醒新增四個分類頁籤與分類進度，保留原始提醒與預訂自動核對。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.23 <span>2026/12/19</span></summary><ul><li>肯驛票券已實測驗證碼登入，完整匯入接送資訊與付款／取消條款。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.22 <span>2026/12/19</span></summary><ul><li>新增旅程準備提醒、預訂自動比對與肯驛票券快速匯入。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.21 <span>2026/12/19</span></summary><ul><li>景點資料自動補充與導航功能改善，修正版本顯示。</li></ul></details><details class="more-version-history"><summary>更新紀錄 · V1.6.20 <span>2026/12/07</span></summary><ul><li>公開分享改用 Cloudflare 正式站，新增五項分享權限。</li></ul></details><details class="more-version-history" id="moreVersionHistoryV1619"><summary>更新紀錄 · V1.6.19 <span>2026/11/17</span></summary><ul><li>花費新增「旅途中」分頁，顯示非預訂信件來源的實際花費。</li><li>收據佇列可一鍵清除重複、辨識失敗及已略過紀錄，成功與待確認收據保留。</li><li>重複判斷依圖片 SHA-256 與收據內容多欄位比對，並非依檔名或檔案大小。</li></ul></details>
           <details class="more-version-history" id="moreVersionHistoryV1618">
             <summary>更新紀錄 · V1.6.18 <span>2026/11/17</span></summary>
             <ul><li>批次收據上傳後改由伺服器背景辨識，關閉 App 仍可繼續處理。</li><li>辨識佇列與草稿儲存雲端，完成後在花費與旅程選單顯示紅點。</li><li>重複收據攔截、失敗重試、人工核對後才入帳；保留 V1.6.17 回退。</li></ul>
@@ -792,8 +792,8 @@
   <script src="local-db.js?v=20261021-ground-route-after-flight-v1"></script>
   <script src="sync-engine.js?v=20261021-ground-route-after-flight-v1"></script>
   <script src="auth.js?v=20261021-ground-route-after-flight-v1"></script>
-  <script src="readiness.js?v=20261220-readiness-refine-v1625"></script>
-  <script src="app.js?v=20261220-expense-review-v1626"></script>
+  <script src="readiness.js?v=20261220-readiness-lifecycle-v1627"></script>
+  <script src="app.js?v=20261220-readiness-lifecycle-v1627"></script>
 <script id="travel-os-expense-settlement-script">/* Travel OS settlement v20261030. Read-only. */
 (()=>{
  const key='travelos-settlement-v20261030';if(window[key])return;window[key]=true;

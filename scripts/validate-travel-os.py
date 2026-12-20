@@ -35,11 +35,12 @@ for f in root.glob("*.html"):
         subprocess.run(["node","--check"],input=part,text=True,check=True)
 app=(root/"app.js").read_text()
 html=(root/"index.html").read_text()
-if "APP_VERSION='1.6.26'" in app:
+if "APP_VERSION='1.6.26'" in app or "APP_VERSION='1.6.27'" in app:
     assert 'data-expense-tab="pending"' in html
     assert 'id="expensePendingPanel"' in html
     assert "'needs_review':'confirmed'" in app
     assert "請先確認已付款" in app
+subprocess.run(["node", str(pathlib.Path(__file__).with_name("test-readiness.cjs")), str(root)], check=True)
 if len(sys.argv)>2:
     base=sys.argv[2]
     for rel in sorted(required):

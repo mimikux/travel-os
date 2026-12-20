@@ -22,7 +22,7 @@ let authorizedTrips=[];
 let activeRouteGroupId='all', routeGroupTripSlug='';
 
 const APP_NAME="Matt's Travel OS";
-const APP_VERSION='1.6.26';
+const APP_VERSION='1.6.27';
 
 const titles={today:'行程',map:'旅程地圖',booking:'預訂',expense:'花費',checklist:'清單',more:'更多'};
 const typeLabel={flight:'航班',car:'租車',spot:'景點',shop:'補給',stay:'住宿',drive:'移動',food:'餐食',tour:'TOUR',plan:'備案'};
@@ -4563,6 +4563,18 @@ function tripTodayISO(){
     return `${map.year}-${map.month}-${map.day}`;
   }catch(_){return new Date().toISOString().slice(0,10)}
 }
+let prepRenderedDay='';
+function refreshReadinessDate(){
+  if(!cloudLoaded||!TRIP?.id||demoMode)return;
+  const key=TRIP.id+':'+tripTodayISO();
+  if(prepRenderedDay===key)return;
+  prepRenderedDay=key;
+  prepRenderCard();
+  if(qs('#prepSheet')?.classList.contains('show')&&!prepSaving)prepRenderSheet();
+  updateMailBadges();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReadinessDate()});
+setInterval(()=>{if(!document.hidden)refreshReadinessDate()},60000);
 function defaultChecklistTab(){
   const start=TRIP?.startDate||TRIP?.days?.[0]?.date||'';
   return start&&tripTodayISO()<start?'pack':'buy';
@@ -5989,6 +6001,7 @@ function renderAll(){
   renderChecklist();
   renderChecklistHome();
   prepRenderCard();
+  prepRenderedDay=TRIP?.id?TRIP.id+':'+tripTodayISO():'';
   renderBottomNavIcons();
   if(map)renderMapDay();
   syncEditModeChrome();

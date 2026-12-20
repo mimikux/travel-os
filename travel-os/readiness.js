@@ -1,10 +1,18 @@
-/* Travel OS 1.6.22 — trip readiness and private booking import. */
+/* Travel OS 1.6.27 — trip readiness and private booking import. */
 function prepDate(v){return String(v||'').match(/^\d{4}-\d{2}-\d{2}/)?.[0]||''}
 function prepAdd(d,n){if(!prepDate(d))return '';let x=new Date(d+'T12:00:00Z');if(!Number.isFinite(x.getTime()))return '';x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
+// Dates are inclusive in the trip's existing local timezone; the final day is still active.
+function prepTripPhase(trip,today){
+  const start=prepDate(trip?.startDate),end=prepDate(trip?.endDate);
+  if(end&&(!start||end>=start)&&today>end)return 'ended';
+  if(start&&today>=start)return 'ongoing';
+  return 'upcoming';
+}
 function prepBookings(trip){return (trip.bookings||[]).filter(b=>!b._raw?.deleted_at&&['confirmed','paid','booked','completed'].includes(String(b.status||'').toLowerCase()))}
 function prepBuild(trip,today){
   if(!trip?.id)return [];
   const settings=trip.settings?.readiness||{}, overrides=settings.items||{}, rows=[], bs=prepBookings(trip), start=prepDate(trip.startDate), end=prepDate(trip.endDate);
+  const phase=prepTripPhase(trip,today);
   const dayEvents=(trip.days||[]).flatMap(d=>(d.events||[]).map(e=>({...e,day:prepDate(d.date)})));
   const bstart=b=>prepDate(b._raw?.starts_at||b.imported?.startDate||b.imported?.date);
   const bend=b=>prepDate(b._raw?.ends_at||b.imported?.endDate);
@@ -12,7 +20,8 @@ function prepBuild(trip,today){
   const add=(id,title,date,matches=[],hint='')=>{
     const o=overrides[id]||{}, status=o.status||'auto', due=prepDate(o.due)||prepAdd(start,-(id==='hotel-confirm'?7:Number(settings.remindDays??30)));
     const auto=matches.length>0, done=status==='done'||status==='na'||(status==='auto'&&auto), snoozed=status==='defer'&&prepDate(o.snooze)>today;
-    rows.push({id,title,date,due,status,done,auto,snoozed,snooze:o.snooze||'',dueNow:!done&&!snoozed&&!!due&&due<=today,matches:[...new Set(matches.map(b=>b.title))],hint});
+    const past=phase==='ended'||(phase==='ongoing'&&!!prepDate(date)&&prepDate(date)<today);
+    rows.push({id,title,date,due,status,done,auto,snoozed,past,snooze:o.snooze||'',dueNow:!past&&!done&&!snoozed&&!!due&&due<=today,matches:[...new Set(matches.map(b=>b.title))],hint});
   };
   const flightBs=bs.filter(b=>b.type==='flight');
   const segmentRows=flightBs.flatMap(b=>(b.imported?.segments||[]).map(s=>({b,date:prepDate(s.date),flightNo:String(s.flightNo||'').replace(/\s/g,'').toUpperCase(),arr:prepDate(s.arrivalDate)})));
@@ -47,7 +56,7 @@ function prepBuild(trip,today){
   return rows;
 }
 function prepRows(){return typeof TRIP!=='undefined'?prepBuild(TRIP,tripTodayISO()):[]}
-function prepRenderCard(){const card=qs('#prepHomeCard');if(!card)return;card.hidden=!cloudLoaded||!TRIP?.id||demoMode;if(card.hidden)return;const rs=prepRows(),n=rs.filter(r=>!r.done).length,due=rs.filter(r=>r.dueNow).length;qs('#prepHomeSummary').textContent=(rs.length-n)+'/'+rs.length+' 已完成'+(due?' · '+due+' 項到期':'');qs('#prepHomeBadge').hidden=!due;qs('#prepHomeBadge').textContent=String(due)}
+function prepRenderCard(){const card=qs('#prepHomeCard');if(!card)return;card.hidden=!cloudLoaded||!TRIP?.id||demoMode;if(card.hidden)return;const rs=prepRows(),n=rs.filter(r=>!r.done).length,due=rs.filter(r=>r.dueNow).length;qs('#prepHomeSummary').textContent=prepTripPhase(TRIP,tripTodayISO())==='ended'?'旅程已結束 · 提醒已停止':(rs.length-n)+'/'+rs.length+' 已完成'+(due?' · '+due+' 項到期':'');qs('#prepHomeBadge').hidden=!due;qs('#prepHomeBadge').textContent=String(due)}
 const PREP_TABS=[['transport','接送／租車'],['flights','機票'],['hotels','飯店'],['documents','保險／證件']];
 let prepTab='transport',prepTabTrip='';
 function prepTabFor(id){
@@ -72,17 +81,18 @@ function prepTabRows(rows,tab){
 }
 function prepTabProgress(rows,key){
   const list=prepTabRows(rows,key),counted=key==='hotels'?list.filter(r=>r.id!=='hotel-confirm'):list;
-  return {done:counted.filter(r=>r.done).length,total:counted.length,due:list.filter(r=>r.dueNow).length};
+  return {done:counted.filter(r=>r.done).length,total:counted.length,due:counted.filter(r=>r.dueNow).length,extraDue:list.filter(r=>r.id==='hotel-confirm'&&r.dueNow).length};
 }
 function prepRenderTabs(rows){
   const root=qs('#prepTabs');root.replaceChildren();
   for(const [key,label] of PREP_TABS){
-    const {done,total,due}=prepTabProgress(rows,key);
+    const {done,total,due,extraDue}=prepTabProgress(rows,key);
     const btn=document.createElement('button');btn.type='button';btn.id='prepTab-'+key;btn.setAttribute('role','tab');btn.setAttribute('aria-selected',String(key===prepTab));btn.setAttribute('aria-controls','prepItems');btn.classList.toggle('active',key===prepTab);
     btn.style.cssText='min-width:0;padding:9px 2px;line-height:1.25;font-size:clamp(12px,3.5vw,14px);';
     const title=document.createElement('span');title.textContent=label;title.style.display='block';btn.append(title);
     const count=document.createElement('small');count.textContent=done+'/'+total;count.style.cssText='display:block;font-size:13px;margin-top:4px;font-weight:600;white-space:normal;font-variant-numeric:tabular-nums;';btn.append(count);
     if(due){const reminder=document.createElement('small');reminder.textContent=due+' 到期';reminder.style.cssText='display:block;font-size:10px;margin-top:2px;font-weight:500;';if(key!==prepTab)reminder.style.color='#a33';btn.append(reminder)}
+    if(extraDue){const reminder=document.createElement('small');reminder.textContent='另有住宿確認提醒';reminder.style.cssText='display:block;font-size:10px;margin-top:2px;font-weight:500;';if(key!==prepTab)reminder.style.color='#a33';btn.append(reminder)}
     btn.onclick=()=>{prepTab=key;prepRenderSheet();qs('#prepTab-'+key)?.focus({preventScroll:true})};root.append(btn);
   }
 }
@@ -108,7 +118,7 @@ function prepOpen(){
   prepRenderSheet();qs('#prepBackdrop').classList.add('show');sheet.classList.add('show');
 }
 function prepRenderSheet(){
-  if(!qs('#prepSheet'))return;const rs=prepRows(),editable=canEditTrip();qs('#prepProgress').textContent=rs.filter(r=>r.done).length+'/'+rs.length+' 已完成 · 自動比對已確認預訂，未確認不會自動打勾。';
+  if(!qs('#prepSheet'))return;const rs=prepRows(),editable=canEditTrip();const phase=prepTripPhase(TRIP,tripTodayISO());qs('#prepProgress').textContent=(phase==='ended'?'旅程已結束 · 提醒已停止 · ':phase==='ongoing'?'旅程進行中 · 僅提醒尚未發生的準備事項 · ':'')+rs.filter(r=>r.done).length+'/'+rs.length+' 已完成'+(phase==='ended'?'（歷史紀錄）':' · 自動比對已確認預訂，未確認不會自動打勾。');
   qs('#prepDays').value=TRIP.settings?.readiness?.remindDays??30;qs('#prepDays').disabled=!editable;qs('#prepAdd').hidden=!editable;qs('#prepStatus').textContent='';
   prepRenderTabs(rs);
   const root=qs('#prepItems');root.replaceChildren();root.setAttribute('aria-labelledby','prepTab-'+prepTab);
@@ -119,7 +129,7 @@ function prepRenderSheet(){
     const group=prepGroupFor(r.id);if(group&&group!==lastGroup){const heading=document.createElement('h3');heading.textContent=group;heading.style.cssText='font-size:.93em;margin:14px 0 3px;color:var(--muted)';root.append(heading);lastGroup=group}
     const section=document.createElement('section');section.style.cssText='border:1px solid var(--line,#ccd5d5);border-radius:16px;padding:12px;margin:8px 0;';
     const h=document.createElement('strong');h.textContent=(r.done?'✓ ':r.dueNow?'● ':'○ ')+r.title;section.append(h);
-    const detail=document.createElement('p');detail.style.cssText='font-size:.86em;overflow-wrap:anywhere;margin:6px 0';detail.textContent=[r.status==='na'?'不適用':r.status==='done'?'手動完成':r.auto?'已匹配：'+r.matches.join('、'):r.snoozed?'延後至 '+r.snooze:r.hint||'尚未確認',r.date&&!r.title.includes(r.date)?'日期 '+r.date:'',r.due?'提醒 '+r.due:''].filter(Boolean).join(' · ');section.append(detail);
+    const detail=document.createElement('p');detail.style.cssText='font-size:.86em;overflow-wrap:anywhere;margin:6px 0';detail.textContent=[r.status==='na'?'不適用':r.status==='done'?'手動完成':r.auto?'已匹配：'+r.matches.join('、'):r.past?'尚未確認（已過行程，不再提醒）':r.snoozed?'延後至 '+r.snooze:r.hint||'尚未確認',r.date&&!r.title.includes(r.date)?'日期 '+r.date:'',r.due?(r.past?'原提醒 ':'提醒 ')+r.due:''].filter(Boolean).join(' · ');section.append(detail);
     if(editable){
       const select=document.createElement('select');select.setAttribute('aria-label',r.title+' 狀態');for(const [v,n] of [['auto','自動比對'],['pending','待處理'],['review','待確認'],['done','手動完成'],['defer','延後提醒'],['na','不適用']])select.add(new Option(n,v));select.value=r.status;
       select.onchange=()=>{let item={status:select.value};if(select.value==='defer'){const date=prompt('延後到哪一天？YYYY-MM-DD',prepAdd(tripTodayISO(),7));if(!prepDate(date)||date<=tripTodayISO()){select.value=r.status;return}item.snooze=date}prepSave({id:r.id,item})};
