@@ -41,6 +41,8 @@ if "APP_VERSION='1.6.26'" in app or "APP_VERSION='1.6.27'" in app:
     assert "'needs_review':'confirmed'" in app
     assert "請先確認已付款" in app
 subprocess.run(["node", str(pathlib.Path(__file__).with_name("test-readiness.cjs")), str(root)], check=True)
+subprocess.run(["node", str(pathlib.Path(__file__).with_name("test-sms.cjs")), str(root)], check=True)
+assert "prepSmsOpen()" in html and "mailSmsImportBtn" in app
 if len(sys.argv)>2:
     base=sys.argv[2]
     for rel in sorted(required):
@@ -57,3 +59,4 @@ if len(sys.argv)>2:
                 time.sleep(4)
         print(f"Verified {rel}")
 print(f"Validated {len(required)} website assets")
+

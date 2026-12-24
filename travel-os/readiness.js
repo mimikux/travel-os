@@ -189,3 +189,131 @@ function prepImport(text='',url=''){
   }
   qs('#prepImportText').dataset.ticketStatus='';qs('#prepImportText').value=text;qs('#prepImportUrl').value=url;qs('#prepImportPin').value='';qs('#prepImportText').oninput();qs('#prepImportStatus').textContent='不會自動儲存；請核對後按儲存。';qs('#prepImportBackdrop').classList.add('show');s.classList.add('show');
 }
+
+// Manual SMS import: keep each message, link and verification code paired.
+function prepSmsTicketUrl(raw){
+  try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['68666.tw','eticket.canlead.com.tw'].includes(u.hostname)?u.href:''}catch(_){return ''}
+}
+function prepSmsParse(text){
+  const input=String(text||'').replace(/\r\n?/g,'\n').trim();
+  if(!input)return [];
+  const parts=input.split(/\n\s*\n|\n(?=\s*【[^】\n]{1,80}】)|(?<=。)\s*(?=【[^】\n]{1,80}】)/u).map(x=>x.trim()).filter(Boolean);
+  const seen=new Set();
+  return parts.map(raw=>{
+    const header=raw.match(/^【([^】\n]+)】/)?.[1]||'';
+    const url=(raw.match(/https:\/\/[^\s，。；、！）】<>]+/i)?.[0]||'').replace(/[.,;!]+$/,'');
+    const canlead=prepSmsTicketUrl(url);
+    const ticket=canlead||/肯驛|SmartTicket|機場接送/.test(header);
+    const parsed=prepParseTicket(raw,canlead);
+    const code=parsed.code||(raw.match(/(?:訂單編號|預約編號|預訂編號|訂位代碼|確認碼|booking\s*(?:reference|number))\s*[:：]?\s*([A-Z0-9-]{4,32})\b/i)?.[1]||'').toUpperCase();
+    const pin=parsed.pin||(raw.match(/(?:PIN|驗證碼)\s*[:：]?\s*(\d{4,8})\b/i)?.[1]||'');
+    const date=parsed.date||prepDate(raw.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0]);
+    const type=ticket?'other':/飯店|住宿|hotel|民宿/i.test(header)?'stay':/租車|car rental/i.test(header)?'car':/航班|機票|flight/i.test(header)?'flight':/活動|tour|門票/i.test(header)?'tour':'other';
+    const key=code?'code:'+code.toUpperCase():url?'url:'+url:'text:'+raw;
+    const duplicate=seen.has(key);seen.add(key);
+    return {raw,header,code,pin,url,canlead,ticket,type,date,parsed:{...parsed,code,pin,date,url:canlead||url},duplicate};
+  });
+}
+function prepSmsExisting(item,bookings){
+  const code=String(item.code||'').trim().toUpperCase();
+  return !!code&&(bookings||[]).some(b=>!b._raw?.deleted_at&&String(b.code||b._raw?.confirmation_code||'').trim().toUpperCase()===code);
+}
+function prepSmsTripMismatch(date,trip){
+  return !!date&&((!!prepDate(trip?.startDate)&&date<prepDate(trip.startDate))||(!!prepDate(trip?.endDate)&&date>prepDate(trip.endDate)));
+}
+function prepSmsMergeTicket(item,result){
+  const p=prepParseTicket(result?.text||'',item.canlead,result?.ticketStatus||'');
+  if(!p.code||!p.date||!p.direction)throw Error('票券缺少預約編號、日期或接送方向');
+  if(item.code&&p.code.toUpperCase()!==item.code.toUpperCase())throw Error('票券預約編號與簡訊不一致');
+  return {...p,pin:item.pin,provider:/星展/.test(item.header+' '+item.raw)?'星展銀行／肯驛':p.provider};
+}
+let prepSmsSession=null;
+function prepSmsOpen(){
+  if(!canEditTrip()||!TRIP?.id||demoMode)return;
+  let sheet=qs('#prepSmsSheet');
+  if(!sheet){
+    const back=document.createElement('div');back.id='prepSmsBackdrop';back.className='modal-backdrop';
+    sheet=document.createElement('aside');sheet.id='prepSmsSheet';sheet.className='edit-sheet';
+    sheet.innerHTML='<div class="sheet-handle"></div><div class="sheet-title"><div><span class="section-kicker">SMS IMPORT</span><h2>貼上預訂簡訊</h2><p id="prepSmsTrip"></p></div><button type="button" class="round-btn" id="prepSmsClose" aria-label="關閉">×</button></div><div class="edit-form"><label><span>貼上簡訊文字（可一次貼多則）</span><textarea id="prepSmsText" rows="6" placeholder="請貼上完整簡訊，包含預約編號、網址與驗證碼" autocomplete="off"></textarea></label><button type="button" class="edit-save" id="prepSmsExtract">擷取預訂資訊</button><button type="button" class="mini-btn" id="prepSmsFile">單筆票券／HTML、MHT 檔匯入</button><p class="edit-status" id="prepSmsStatus" aria-live="polite"></p><div id="prepSmsResults"></div></div>';
+    document.body.append(back,sheet);
+    const close=()=>{prepSmsSession=null;qs('#prepSmsText').value='';qs('#prepSmsResults').replaceChildren();prepSmsShow(false)};
+    qs('#prepSmsClose').onclick=close;back.onclick=close;
+    qs('#prepSmsFile').onclick=()=>{close();prepImport()};
+    qs('#prepSmsExtract').onclick=prepSmsExtract;
+    qs('#prepSmsText').oninput=()=>{if(!prepSmsSession?.busy){prepSmsSession={tripId:TRIP.id,items:[],busy:false};qs('#prepSmsResults').replaceChildren();qs('#prepSmsStatus').textContent='按擷取預訂資訊讀取票券。'}};
+  }
+  prepSmsSession={tripId:TRIP.id,items:[],busy:false};
+  qs('#prepSmsTrip').textContent=TRIP.title+' · '+[TRIP.startDate,TRIP.endDate].filter(Boolean).join(' ～ ');
+  qs('#prepSmsText').value='';qs('#prepSmsResults').replaceChildren();
+  qs('#prepSmsStatus').textContent='擷取後逐筆核對，按儲存才會建立預訂。';
+  qs('#prepSmsExtract').disabled=false;qs('#prepSmsText').disabled=false;qs('#prepSmsFile').disabled=false;
+  prepSmsShow(true);
+}
+function prepSmsShow(show){
+  qs('#prepSmsSheet')?.classList.toggle('show',show);qs('#prepSmsBackdrop')?.classList.toggle('show',show);
+}
+function prepSmsRender(session){
+  if(session!==prepSmsSession||session.tripId!==TRIP?.id)return;
+  const root=qs('#prepSmsResults');root.replaceChildren();
+  const add=(parent,tag,text,cls)=>{const el=document.createElement(tag);if(cls)el.className=cls;el.textContent=text;parent.append(el);return el};
+  for(const item of session.items){
+    const p=item.parsed,exists=item.saved||prepSmsExisting(item,TRIP.bookings);
+    const card=document.createElement('article');card.className='mail-import-card';card.style.margin='8px 0';root.append(card);
+    add(card,'strong',item.ticket?'機場接送 · '+(p.direction||'待確認'):(item.header||'預訂簡訊'));
+    add(card,'p',[item.code?'預約 '+item.code:'',item.pin?'驗證碼 ••••':'',p.date||'日期未取得'].filter(Boolean).join(' · '));
+    if(p.pickupTime||p.dateTime||p.flight||p.pickup||p.dropoff)add(card,'p',[p.pickupTime||p.dateTime,p.flight,p.pickup&&'上車：'+p.pickup,p.dropoff&&'下車：'+p.dropoff].filter(Boolean).join('\n')).style.whiteSpace='pre-line';
+    const state=item.offline?'已儲存於裝置，等待同步':exists?'已存在／已儲存，不重複新增':item.duplicate?'同批簡訊重複':item.state==='reading'?'讀取票券中…':item.state==='ready'?(p.confirmed?'已取得確認票券':'已取得票券，狀態待核對'):item.state==='failed'?'線上讀取未完成，仍可帶入草稿':item.canlead&&!item.pin?'缺少驗證碼，可帶入草稿':'僅擷取簡訊文字，需手動核對';
+    add(card,'p',state,'edit-status');
+    if(prepSmsTripMismatch(p.date,TRIP))add(card,'p','日期不在目前旅程範圍，請核對旅程。','edit-status');
+    const btn=add(card,'button','核對並帶入預訂','mini-btn');btn.type='button';btn.disabled=exists||item.duplicate||session.busy;btn.onclick=()=>prepSmsReview(session,item);
+  }
+  qs('#prepSmsStatus').textContent=session.busy?'正在讀取 '+session.items.length+' 筆簡訊…':session.items.length?'已拆分 '+session.items.length+' 筆簡訊；請逐筆核對後儲存。':'沒有可擷取的簡訊。';
+}
+async function prepSmsExtract(){
+  const session=prepSmsSession;
+  if(!session||session.busy||session.tripId!==TRIP?.id||!canEditTrip())return;
+  const text=qs('#prepSmsText').value;
+  if(text.length>40000){qs('#prepSmsStatus').textContent='文字太長，請分批貼上。';return}
+  const items=prepSmsParse(text);
+  if(items.length>20){qs('#prepSmsStatus').textContent='一次最多 20 則，請分批貼上。';return}
+  session.items=items;session.busy=true;qs('#prepSmsExtract').disabled=true;qs('#prepSmsText').disabled=true;qs('#prepSmsFile').disabled=true;
+  prepSmsRender(session);
+  try{
+    for(const item of items){
+      if(session!==prepSmsSession||session.tripId!==TRIP?.id)break;
+      if(item.duplicate||prepSmsExisting(item,TRIP.bookings)||!item.canlead||!item.pin)continue;
+      item.state='reading';prepSmsRender(session);
+      try{
+        const result=await travelEditor('read_canlead_ticket',{url:item.canlead,pin:item.pin});
+        item.parsed=prepSmsMergeTicket(item,result);item.code=item.parsed.code;item.state='ready';
+      }catch(_){item.state='failed'}
+      prepSmsRender(session);
+    }
+  }finally{
+    session.busy=false;
+    if(session===prepSmsSession){qs('#prepSmsExtract').disabled=false;qs('#prepSmsText').disabled=false;qs('#prepSmsFile').disabled=false;prepSmsRender(session)}
+  }
+}
+function prepSmsReview(session,item){
+  if(session!==prepSmsSession||session.tripId!==TRIP?.id||session.busy||!canEditTrip()||item.saved||item.duplicate||prepSmsExisting(item,TRIP.bookings))return;
+  const p=item.parsed;
+  if(prepSmsTripMismatch(p.date,TRIP)&&!confirm('日期不在目前旅程範圍，確定要繼續核對此筆預訂？'))return;
+  prepSmsShow(false);
+  openBookingEditor(null,({saved=false,code='',offline=false}={})=>{
+    if(session!==prepSmsSession||session.tripId!==TRIP?.id)return;
+    if(saved){item.saved=true;item.code=code||item.code;item.offline=offline}
+    prepSmsRender(session);prepSmsShow(true);
+  });
+  qs('#editBookingType').value=item.type;
+  qs('#editBookingStatus').value=p.confirmed?'confirmed':/取消/.test(p.ticketStatus||'')?'cancelled':'planned';
+  qs('#editBookingName').value=item.ticket?'機場接送 · '+(p.direction||'待確認'):(item.header||'預訂簡訊');
+  qs('#editBookingProvider').value=item.ticket?p.provider:item.header;
+  qs('#editBookingCode').value=item.code;qs('#editBookingPin').value=item.pin;
+  qs('#editBookingStartDate').value=p.date||'';
+  qs('#editBookingSummary').value=[p.pickupTime||p.dateTime,p.flight].filter(Boolean).join(' · ');
+  qs('#editBookingLocation').value=p.airport||'';
+  // Keep source and details private; never write raw SMS/PIN into the public summary or notes.
+  qs('#editBookingNotes').value=item.ticket?prepTicketNotes(p):[item.url?'預訂連結：'+item.url:'', '簡訊匯入；請核對完整預訂資料。'].filter(Boolean).join('\n');
+  qs('#editBookingCancel').value=p.terms||'';
+  qs('#bookingEditStatus').textContent='請核對日期、預訂內容與狀態，再按儲存。';
+}

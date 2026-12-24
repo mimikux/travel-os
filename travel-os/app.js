@@ -7704,7 +7704,7 @@ function updateEditAvailability(){
   if(mailBtn){
     const pending=Array.isArray(TRIP?.mailImports)?TRIP.mailImports.length:0;
     mailBtn.hidden=!canEditTrip();
-    mailBtn.innerHTML='<span><small>MAIL IMPORT</small><strong>信箱匯入</strong><em>'+(pending?pending+' 筆待確認':'目前沒有待確認')+'</em></span>'+(pending?'<span class="trip-alert-count">'+pending+'</span>':'<span>→</span>');
+    mailBtn.innerHTML='<span><small>MAIL IMPORT</small><strong>信箱匯入</strong><em>'+(pending?pending+' 筆待確認':'目前沒有待確認')+' · 可貼上簡訊</em></span>'+(pending?'<span class="trip-alert-count">'+pending+'</span>':'<span>→</span>');
   }
   const publicShare=qs('#publicShareBtn');
   if(publicShare) publicShare.hidden=currentTripRole!=='owner';
@@ -7742,7 +7742,7 @@ function ensureMailImportSheet(){
     </div>
     <div class="mail-import-toolbar">
       <div class="mail-import-status" id="mailImportStatus"></div>
-      <button type="button" class="mini-btn mail-reparse-btn" id="mailReparseBtn">重新辨識既有信件</button>
+      <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="mini-btn" id="mailSmsImportBtn">＋ 貼上簡訊</button><button type="button" class="mini-btn mail-reparse-btn" id="mailReparseBtn">重新辨識既有信件</button></div>
     </div>
     <div class="mail-import-list" id="mailImportList"></div>`;
   document.body.append(backdrop,sheet);
@@ -7754,6 +7754,7 @@ function ensureMailImportSheet(){
   qs('#closeMailImport').onclick=close;
   backdrop.onclick=close;
   qs('#mailReparseBtn').onclick=reparseTripMail;
+  qs('#mailSmsImportBtn').onclick=()=>{close();prepSmsOpen()};
   return sheet;
 }
 
@@ -8810,6 +8811,12 @@ function decorateBookingEditor(list){
   });
 }
 
+let bookingEditorReturn=null,bookingEditorSaving=false;
+function finishBookingEditor(result={saved:false}){
+  const callback=bookingEditorReturn;bookingEditorReturn=null;
+  qs('#bookingEditSheet').classList.remove('show');qs('#bookingEditBackdrop').classList.remove('show');
+  callback?.fn(result);
+}
 function ensureBookingEditor(){
   let sheet=qs('#bookingEditSheet');if(sheet)return sheet;
   const backdrop=document.createElement('div');backdrop.className='modal-backdrop';backdrop.id='bookingEditBackdrop';
@@ -8842,7 +8849,7 @@ function ensureBookingEditor(){
       <p class="edit-status" id="bookingEditStatus"></p>
     </form>`;
   document.body.append(backdrop,sheet);
-  const close=()=>{sheet.classList.remove('show');backdrop.classList.remove('show')};
+  const close=()=>{if(!bookingEditorSaving)finishBookingEditor()};
   qs('#closeBookingEdit').onclick=close;backdrop.onclick=close;qs('#bookingEditForm').onsubmit=saveBookingEditor;qs('#deleteBookingBtn').onclick=deleteCurrentBooking;
   qs('#editBookingMapEdit').onclick=()=>setBookingMapEditMode(true);
   qs('#editBookingMapUrl').addEventListener('input',scheduleBookingMapImport);
@@ -8869,8 +8876,9 @@ function scheduleBookingMapImport(){
   bookingMapImportTimer=setTimeout(()=>importGoogleMapIntoBookingEditor(),450);
 }
 
-function openBookingEditor(idx){
-  if(!canEditTrip())return;
+function openBookingEditor(idx,onReturn=null){
+  if(!canEditTrip()||bookingEditorSaving)return;
+  bookingEditorReturn=onReturn?{fn:onReturn,tripId:TRIP?.id}:null;
   const sheet=ensureBookingEditor(),b=idx===null?null:TRIP.bookings[idx],raw=b?._raw||{};
   qs('#bookingEditTitle').textContent=b?'編輯預訂':'新增預訂';
   qs('#editBookingId').value=b?.id||'';qs('#editBookingVersion').value=b?.version||'';
@@ -8918,6 +8926,7 @@ async function importGoogleMapIntoBookingEditor(){
 
 async function saveBookingEditor(e){
   e.preventDefault();
+  if(bookingEditorSaving||!canEditTrip())return;
   const reservation={
     id:qs('#editBookingId').value||null,baseVersion:Number(qs('#editBookingVersion').value)||0,
     type:qs('#editBookingType').value,status:qs('#editBookingStatus').value,title:qs('#editBookingName').value.trim(),
@@ -8932,9 +8941,22 @@ async function saveBookingEditor(e){
     pinCode:qs('#editBookingPin').value.trim(),privateNotes:qs('#editBookingNotes').value.trim(),
     cancellationPolicy:qs('#editBookingCancel').value.trim(),sourceType:'manual'
   };
+  const sms=bookingEditorReturn;
+  if(sms){
+    if(sms.tripId!==TRIP?.id){qs('#bookingEditStatus').textContent='旅程已切換，請關閉後重新匯入。';return}
+    if(prepSmsExisting({code:reservation.confirmationCode},TRIP.bookings)){qs('#bookingEditStatus').textContent='此預約編號已存在，不重複新增。';return}
+  }
+  const submit=qs('#bookingEditForm button[type="submit"]');
+  bookingEditorSaving=true;if(submit)submit.disabled=true;
   qs('#bookingEditStatus').textContent='儲存中…';
-  try{await travelEditor('save_reservation',{reservation});qs('#bookingEditSheet').classList.remove('show');qs('#bookingEditBackdrop').classList.remove('show');await hydratePrivateCloudData()}
+  try{
+    const result=await travelEditor('save_reservation',{reservation});
+    // A successful write must not be repeated if subsequent hydration fails.
+    if(!result?.offlineQueued){try{await hydratePrivateCloudData()}catch(_){}}
+    finishBookingEditor({saved:true,code:reservation.confirmationCode,offline:!!result?.offlineQueued});
+  }
   catch(err){qs('#bookingEditStatus').textContent=err.code==='version_conflict'?'資料已被其他人更新，請重新開啟。':'儲存失敗：'+err.message}
+  finally{bookingEditorSaving=false;if(submit)submit.disabled=false}
 }
 
 async function deleteCurrentBooking(){
