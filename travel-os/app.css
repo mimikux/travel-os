@@ -4265,3 +4265,16 @@ body:has(.trip-sheet.show) #expenseView .expense-actions{
 .receipt-batch-panel nav strong{flex:1 1 100%;font-size:12px}
 
 .receipt-batch-clear{font-size:11px!important;border-color:rgba(181,79,65,.35)!important;color:#a04b3b!important;background:transparent!important}.expense-tab-row{overflow-x:auto;scrollbar-width:none}.expense-tab-row::-webkit-scrollbar{display:none}
+
+/* Readiness: all five tabs stay legible on phones; two balanced rows at narrow widths. */
+#prepTabs{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:5px;margin:0}
+#prepTabs button{overflow-wrap:anywhere;min-height:56px}
+#prepTicketForm:not([hidden]){display:grid;gap:10px;border:1px solid var(--theme-accent-border);border-radius:16px;padding:12px;background:var(--paper)}
+#prepTicketForm[hidden]{display:none}
+.prep-ticket-help{font-size:.82rem;line-height:1.55;color:var(--muted);margin:0}
+#prepTicketError:empty{display:none}
+@media(max-width:560px){
+  #prepTabs{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+  #prepTabs button{grid-column:span 2}
+  #prepTabs button:nth-child(n+4){grid-column:span 3}
+}

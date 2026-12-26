@@ -45,7 +45,7 @@ assert.equal(c.prepTripPhase({...calendar,endDate:''},'2026-12-20'),'ongoing');
 for(const date of ['2026-11-18','2026-11-25','2026-12-20']){
   const rs=rows(date);
   let total=0;
-  for(const tab of ['transport','flights','hotels','documents']){
+  for(const tab of ['transport','flights','hotels','tickets','documents']){
     const p=c.prepTabProgress(rs,tab);assert.ok(p.due<=p.total-p.done);total+=p.due+p.extraDue;
   }
   assert.equal(total,due(rs).length);
@@ -60,3 +60,4 @@ c.tripTodayISO=()=> '2026-11-18';c.prepRenderCard();
 assert.equal(nodes['#prepHomeBadge'].hidden,false);
 assert.equal(Number(nodes['#prepHomeBadge'].textContent),due(rows('2026-11-18')).length);
 console.log('Readiness lifecycle, date boundaries, preserved records, hotel counts and home badge passed');
+

@@ -1,5 +1,5 @@
-const CACHE='travel-os-20261224-sms-import-v1627';
-const ASSETS=['./','./index.html','./app.css?v=20261207-public-share-v1620b','./app.js?v=20261224-sms-import-v1627','./readiness.js?v=20261224-sms-import-v1627','./data.js?v=20261021-ground-route-after-flight-v1','./config.js?v=20261021-ground-route-after-flight-v1','./auth.js?v=20261021-ground-route-after-flight-v1','./local-db.js?v=20261021-ground-route-after-flight-v1','./sync-engine.js?v=20261021-ground-route-after-flight-v1','./manifest.json','./manifest.json?v=20261021-ground-route-after-flight-v1','./icon.svg','./icon-192.png','./icon-512.png','./share.html','./404.html'];
+const CACHE='travel-os-20261226-ticket-readiness-v1628';
+const ASSETS=['./','./index.html','./app.css?v=20261226-ticket-readiness-v1628','./app.js?v=20261226-ticket-readiness-v1628','./readiness.js?v=20261226-ticket-readiness-v1628','./data.js?v=20261021-ground-route-after-flight-v1','./config.js?v=20261021-ground-route-after-flight-v1','./auth.js?v=20261021-ground-route-after-flight-v1','./local-db.js?v=20261021-ground-route-after-flight-v1','./sync-engine.js?v=20261021-ground-route-after-flight-v1','./manifest.json','./manifest.json?v=20261021-ground-route-after-flight-v1','./icon.svg','./icon-192.png','./icon-512.png','./share.html','./404.html'];
 const CDN_HOSTS=new Set(['unpkg.com','cdn.jsdelivr.net','fonts.googleapis.com','fonts.gstatic.com']);
 
 self.addEventListener('install',event=>{

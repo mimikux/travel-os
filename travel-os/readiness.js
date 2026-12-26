@@ -1,4 +1,4 @@
-/* Travel OS 1.6.27 — trip readiness and private booking import. */
+/* Travel OS 1.6.28 — trip readiness, ticket booking reminders and private booking import. */
 function prepDate(v){return String(v||'').match(/^\d{4}-\d{2}-\d{2}/)?.[0]||''}
 function prepAdd(d,n){if(!prepDate(d))return '';let x=new Date(d+'T12:00:00Z');if(!Number.isFinite(x.getTime()))return '';x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
 // Dates are inclusive in the trip's existing local timezone; the final day is still active.
@@ -9,19 +9,44 @@ function prepTripPhase(trip,today){
   return 'upcoming';
 }
 function prepBookings(trip){return (trip.bookings||[]).filter(b=>!b._raw?.deleted_at&&['confirmed','paid','booked','completed'].includes(String(b.status||'').toLowerCase()))}
+const PREP_TICKET_TYPES=[['entry','門票'],['rail','車票／接駁'],['flight','國內線機票'],['other','其他票券']];
+function prepTicketKind(id){return String(id||'').match(/^custom:ticket:(entry|rail|flight|other):[^:]+$/)?.[1]||''}
+function prepTicketName(value){return String(value||'').normalize('NFKC').toLowerCase().replace(/[\s·・．。、，,：:／/（）()－–—-]+/g,'')}
+function prepTicketFlightNos(value){return [...String(value||'').toUpperCase().matchAll(/\b([A-Z][A-Z0-9]|[0-9][A-Z])\s*\d{2,4}\b/g)].map(m=>m[0].replace(/\s/g,''))}
+function prepTicketFlightNo(value){return prepTicketFlightNos(value)[0]||''}
+function prepTicketMatch(id,item,bs,bstart,flightMatches){
+  const kind=prepTicketKind(id),date=prepDate(item.date),name=prepTicketName(item.title);
+  if(!kind||!date||!name)return [];
+  if(kind==='flight'){
+    const no=prepTicketFlightNo(item.title);
+    if(no)return flightMatches(date,no).filter(b=>b.imported?.segments?.length||prepTicketFlightNos([b.title,b.meta,b.notice].filter(Boolean).join(' ')).includes(no));
+    return bs.filter(b=>b.type==='flight'&&bstart(b)===date&&name===prepTicketName(b.title));
+  }
+  return bs.filter(b=>['tour','other'].includes(b.type)&&bstart(b)===date&&name===prepTicketName(b.title));
+}
+function prepTicketEventSame(id,item,event){
+  const kind=prepTicketKind(id),date=prepDate(item.date),title=prepTicketName(item.title);
+  if(!date||date!==event.day||!title)return false;
+  if(kind==='flight'&&event.type==='flight'){
+    const a=prepTicketFlightNo(item.title),b=prepTicketFlightNo(event.title);
+    return !!a&&a===b;
+  }
+  return kind!=='flight'&&event.type==='tour'&&title===prepTicketName(event.title);
+}
 function prepBuild(trip,today){
   if(!trip?.id)return [];
   const settings=trip.settings?.readiness||{}, overrides=settings.items||{}, rows=[], bs=prepBookings(trip), start=prepDate(trip.startDate), end=prepDate(trip.endDate);
   const phase=prepTripPhase(trip,today);
+  const ticketItems=Object.entries(overrides).filter(([id,o])=>prepTicketKind(id)&&o?.title&&!o.deleted);
   const dayEvents=(trip.days||[]).flatMap(d=>(d.events||[]).map(e=>({...e,day:prepDate(d.date)})));
   const bstart=b=>prepDate(b._raw?.starts_at||b.imported?.startDate||b.imported?.date);
   const bend=b=>prepDate(b._raw?.ends_at||b.imported?.endDate);
   const words=b=>[b.title,b.provider,b.meta,b.notice,b.imported?.kind].filter(Boolean).join(' ');
   const add=(id,title,date,matches=[],hint='')=>{
-    const o=overrides[id]||{}, status=o.status||'auto', due=prepDate(o.due)||prepAdd(start,-(id==='hotel-confirm'?7:Number(settings.remindDays??30)));
+    const o=overrides[id]||{}, status=o.status||'auto', due=prepDate(o.due)||(prepTicketKind(id)?'':prepAdd(start,-(id==='hotel-confirm'?7:Number(settings.remindDays??30))));
     const auto=matches.length>0, done=status==='done'||status==='na'||(status==='auto'&&auto), snoozed=status==='defer'&&prepDate(o.snooze)>today;
     const past=phase==='ended'||(phase==='ongoing'&&!!prepDate(date)&&prepDate(date)<today);
-    rows.push({id,title,date,due,status,done,auto,snoozed,past,snooze:o.snooze||'',dueNow:!past&&!done&&!snoozed&&!!due&&due<=today,matches:[...new Set(matches.map(b=>b.title))],hint});
+    rows.push({id,title,date,due,status,done,auto,snoozed,past,waiting:!!prepTicketKind(id)&&!past&&!done&&!snoozed&&!!due&&today<due,snooze:o.snooze||'',dueNow:!past&&!done&&!snoozed&&!!due&&due<=today,matches:[...new Set(matches.map(b=>b.title))],hint});
   };
   const flightBs=bs.filter(b=>b.type==='flight');
   const segmentRows=flightBs.flatMap(b=>(b.imported?.segments||[]).map(s=>({b,date:prepDate(s.date),flightNo:String(s.flightNo||'').replace(/\s/g,'').toUpperCase(),arr:prepDate(s.arrivalDate)})));
@@ -34,6 +59,8 @@ function prepBuild(trip,today){
   if(start)add('flight-out','去程機票',start,flightMatches(start));
   if(end&&end!==start)add('flight-in','回程機票',end,flightBs.filter(b=>segmentRows.some(s=>s.b===b&&s.arr===end)||flightMatches(end).includes(b)));
   for(const e of flightEvents){
+    const generatedId='flight:'+String(e.id||e.day+':'+e.title);
+    if(!Object.keys(overrides[generatedId]||{}).length&&ticketItems.some(([id,o])=>prepTicketEventSame(id,o,e)))continue;
     const no=String(e.title||'').match(/\b[A-Z0-9]{2}\s*\d{2,4}\b/i)?.[0]?.replace(/\s/g,'').toUpperCase()||'';
     add('flight:'+String(e.id||e.day+':'+e.title),'航段 · '+(e.title||'航班'),e.day,flightMatches(e.day,no),no?'':'請確認航段是否與預訂一致');
   }
@@ -50,19 +77,23 @@ function prepBuild(trip,today){
     add('night:'+d,'住宿 · '+d,d,covered,segmentRows.some(s=>s.date===d&&s.arr>d)?'可能夜宿飛機，可設為不適用':'');
   }
   if(!start||!end)add('stay','住宿安排','',[],'先設定旅程起訖日期，才能逐晚核對');
-  for(const e of dayEvents.filter(e=>e.type==='tour'&&!e.uncertain))add('tour:'+String(e.id||e.day+':'+e.title),'活動 · '+(e.title||'活動'),e.day,bs.filter(b=>b.type==='tour'&&bstart(b)===e.day&&String(b.title).includes(e.title||'\u0000')));
+  for(const e of dayEvents.filter(e=>e.type==='tour'&&!e.uncertain&&(Object.keys(overrides['tour:'+String(e.id||e.day+':'+e.title)]||{}).length||!ticketItems.some(([id,o])=>prepTicketEventSame(id,o,e)))))add('tour:'+String(e.id||e.day+':'+e.title),'活動 · '+(e.title||'活動'),e.day,bs.filter(b=>b.type==='tour'&&bstart(b)===e.day&&String(b.title).includes(e.title||'\u0000')));
   add('visa','護照／簽證確認',start);add('insurance','旅遊保險',start);add('international-driver-license','國際駕照／日文譯本',start,[],'依目的地及租車需求準備；不自駕可設不適用');add('hotel-confirm','住宿出發前再確認',start,[], '獨立於住宿已訂晚數，建議出發前一週向飯店確認');
-  for(const [id,o] of Object.entries(overrides))if(id.startsWith('custom:')&&o.title&&!o.deleted)add(id,o.title,o.date||'',[]);
+  for(const [id,o] of Object.entries(overrides))if(id.startsWith('custom:')&&o.title&&!o.deleted){
+    const kind=prepTicketKind(id);
+    add(id,o.title,o.date||'',kind?prepTicketMatch(id,o,bs,bstart,flightMatches):[],kind?'尚未預訂，可於確認後手動完成':'');
+  }
   return rows;
 }
 function prepRows(){return typeof TRIP!=='undefined'?prepBuild(TRIP,tripTodayISO()):[]}
 function prepRenderCard(){const card=qs('#prepHomeCard');if(!card)return;card.hidden=!cloudLoaded||!TRIP?.id||demoMode;if(card.hidden)return;const rs=prepRows(),n=rs.filter(r=>!r.done).length,due=rs.filter(r=>r.dueNow).length;qs('#prepHomeSummary').textContent=prepTripPhase(TRIP,tripTodayISO())==='ended'?'旅程已結束 · 提醒已停止':(rs.length-n)+'/'+rs.length+' 已完成'+(due?' · '+due+' 項到期':'');qs('#prepHomeBadge').hidden=!due;qs('#prepHomeBadge').textContent=String(due)}
-const PREP_TABS=[['transport','接送／租車'],['flights','機票'],['hotels','飯店'],['documents','保險／證件']];
+const PREP_TABS=[['transport','接送／租車'],['flights','機票'],['hotels','飯店'],['tickets','票券預訂'],['documents','保險／證件']];
 let prepTab='transport',prepTabTrip='';
 function prepTabFor(id){
   if(id.startsWith('transfer-')||id==='car'||id.startsWith('car:'))return 'transport';
   if(id.startsWith('flight-')||id.startsWith('flight:'))return 'flights';
   if(id==='stay'||id==='hotel-confirm'||id.startsWith('night:'))return 'hotels';
+  if(prepTicketKind(id)||id.startsWith('tour:'))return 'tickets';
   return 'documents';
 }
 function prepGroupFor(id){
@@ -72,12 +103,14 @@ function prepGroupFor(id){
   if(id==='visa'||id==='international-driver-license')return '護照／簽證';
   if(id==='stay'||id.startsWith('night:'))return '住宿預訂';
   if(id==='hotel-confirm')return '出發前再確認';
-  if(id.startsWith('tour:')||id.startsWith('custom:'))return '其他準備';
+  const kind=prepTicketKind(id);if(kind)return PREP_TICKET_TYPES.find(x=>x[0]===kind)[1];
+  if(id.startsWith('tour:'))return '行程活動';
+  if(id.startsWith('custom:'))return '其他準備';
   return '';
 }
 function prepTabRows(rows,tab){
-  const groupOrder=['機場接送','租車','旅遊保險','護照／簽證','其他準備','住宿預訂','出發前再確認',''];
-  return rows.filter(r=>prepTabFor(r.id)===tab).sort((a,b)=>groupOrder.indexOf(prepGroupFor(a.id))-groupOrder.indexOf(prepGroupFor(b.id)));
+  const groupOrder=['機場接送','租車','旅遊保險','護照／簽證','其他準備','住宿預訂','出發前再確認',...PREP_TICKET_TYPES.map(x=>x[1]),'行程活動',''];
+  return rows.filter(r=>prepTabFor(r.id)===tab).sort((a,b)=>groupOrder.indexOf(prepGroupFor(a.id))-groupOrder.indexOf(prepGroupFor(b.id))||(tab==='tickets'?(a.due||'9999').localeCompare(b.due||'9999'):0));
 }
 function prepTabProgress(rows,key){
   const list=prepTabRows(rows,key),counted=key==='hotels'?list.filter(r=>r.id!=='hotel-confirm'):list;
@@ -93,48 +126,81 @@ function prepRenderTabs(rows){
     const count=document.createElement('small');count.textContent=done+'/'+total;count.style.cssText='display:block;font-size:13px;margin-top:4px;font-weight:600;white-space:normal;font-variant-numeric:tabular-nums;';btn.append(count);
     if(due){const reminder=document.createElement('small');reminder.textContent=due+' 到期';reminder.style.cssText='display:block;font-size:10px;margin-top:2px;font-weight:500;';if(key!==prepTab)reminder.style.color='#a33';btn.append(reminder)}
     if(extraDue){const reminder=document.createElement('small');reminder.textContent='另有住宿確認提醒';reminder.style.cssText='display:block;font-size:10px;margin-top:2px;font-weight:500;';if(key!==prepTab)reminder.style.color='#a33';btn.append(reminder)}
-    btn.onclick=()=>{prepTab=key;prepRenderSheet();qs('#prepTab-'+key)?.focus({preventScroll:true})};root.append(btn);
+    btn.onclick=()=>{if(prepTab!==key)prepTicketClose();prepTab=key;prepRenderSheet();qs('#prepTab-'+key)?.focus({preventScroll:true})};root.append(btn);
   }
 }
 let prepSaving=false;
 async function prepSave(patch){
   if(prepSaving||!canEditTrip())return;prepSaving=true;
   const status=qs('#prepStatus');if(status)status.textContent='儲存中…';
-  try{const v=await travelEditor('set_trip_readiness',patch);TRIP.settings={...TRIP.settings,readiness:v.readiness};TRIP.version=v.tripVersion;prepRenderCard();prepRenderSheet();updateMailBadges()}
-  catch(e){if(status)status.textContent='儲存失敗：'+(e.code||e.message)+'；請重新整理再試。'}
+  try{const v=await travelEditor('set_trip_readiness',patch);TRIP.settings={...TRIP.settings,readiness:v.readiness};TRIP.version=v.tripVersion;prepRenderCard();prepRenderSheet();updateMailBadges();return true}
+  catch(e){if(status)status.textContent='儲存失敗：'+(e.code||e.message)+'；請重新整理再試。';return false}
   finally{prepSaving=false}
+}
+let prepTicketEditing='',prepTicketTrip='';
+function prepTicketClose(){
+  const form=qs('#prepTicketForm');
+  if(form){form.hidden=true;form.reset();qs('#prepTicketError').textContent=''}
+  prepTicketEditing='';prepTicketTrip='';
+}
+function prepTicketOpen(id=''){
+  if(!canEditTrip()||prepSaving)return;
+  const form=qs('#prepTicketForm'),o=TRIP.settings?.readiness?.items?.[id]||{};
+  prepTicketEditing=id;prepTicketTrip=TRIP.id;form.hidden=false;
+  qs('#prepTicketType').value=prepTicketKind(id)||'entry';qs('#prepTicketType').disabled=!!id;
+  qs('#prepTicketTitle').value=o.title||'';qs('#prepTicketDate').value=o.date||'';
+  qs('#prepTicketDue').value=o.due||'';qs('#prepTicketError').textContent='';
+  qs('#prepTicketTitle').focus({preventScroll:true});form.scrollIntoView({block:'nearest'});
+}
+async function prepTicketSubmit(event){
+  event.preventDefault();
+  if(!canEditTrip()||prepSaving||prepTicketTrip!==TRIP?.id)return;
+  const name=qs('#prepTicketTitle').value.trim(),kind=qs('#prepTicketType').value,date=qs('#prepTicketDate').value,due=qs('#prepTicketDue').value;
+  const error=qs('#prepTicketError');
+  if(!name||name.length>160||!PREP_TICKET_TYPES.some(x=>x[0]===kind)||!prepDate(due)){error.textContent='請填寫票券名稱及提醒日期。';return}
+  if(date&&due>date){error.textContent='提醒日期不可晚於使用日期。';return}
+  const editing=prepTicketEditing;
+  if(Object.entries(TRIP.settings?.readiness?.items||{}).some(([id,o])=>id!==editing&&prepTicketKind(id)===kind&&o?.title&&!o.deleted&&prepTicketName(o.title)===prepTicketName(name)&&(o.date||'')===date)){error.textContent='已有相同名稱及使用日期的票券，請直接編輯原項目。';return}
+  const id=editing||('custom:ticket:'+kind+':'+crypto.randomUUID());
+  const item={title:name,date,due,...(!editing?{status:'auto'}:{})};
+  const btn=qs('#prepTicketSubmit');btn.disabled=true;
+  try{if(await prepSave({id,item}))prepTicketClose();else error.textContent='儲存失敗，請重新整理再試。'}
+  finally{btn.disabled=false}
 }
 function prepOpen(){
   if(!TRIP?.id)return;
-  if(prepTabTrip!==TRIP.id){prepTabTrip=TRIP.id;prepTab='transport'}
+  if(prepTabTrip!==TRIP.id){prepTicketClose();prepTabTrip=TRIP.id;prepTab='transport'}
   let sheet=qs('#prepSheet');if(!sheet){
     const back=document.createElement('div');back.id='prepBackdrop';back.className='modal-backdrop';
     sheet=document.createElement('aside');sheet.id='prepSheet';sheet.className='edit-sheet';
-    sheet.innerHTML='<div class="sheet-handle"></div><div class="sheet-title"><div><span class="section-kicker">TRIP READINESS</span><h2>旅程準備提醒</h2></div><button type="button" class="round-btn" id="prepClose">×</button></div><div class="edit-form"><p id="prepProgress"></p><div class="checklist-tab-row" id="prepTabs" role="tablist" aria-label="旅程準備分類" style="grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px;margin:0"></div><label><span>預設提前提醒天數（出發前）</span><input type="number" min="0" max="365" id="prepDays"></label><button type="button" class="mini-btn" id="prepAdd">＋ 自訂項目</button><p class="edit-status" id="prepStatus" aria-live="polite"></p><div id="prepItems" role="tabpanel"></div></div>';
-    document.body.append(back,sheet);const close=()=>{back.classList.remove('show');sheet.classList.remove('show')};back.onclick=close;qs('#prepClose').onclick=close;
+    sheet.innerHTML='<div class="sheet-handle"></div><div class="sheet-title"><div><span class="section-kicker">TRIP READINESS</span><h2>旅程準備提醒</h2></div><button type="button" class="round-btn" id="prepClose">×</button></div><div class="edit-form"><p id="prepProgress"></p><div class="checklist-tab-row" id="prepTabs" role="tablist" aria-label="旅程準備分類" ></div><label><span>預設提前提醒天數（出發前）</span><input type="number" min="0" max="365" id="prepDays"></label><button type="button" class="mini-btn" id="prepAdd">＋ 自訂項目</button><form id="prepTicketForm" class="prep-ticket-form" hidden><label><span>票券種類</span><select id="prepTicketType"><option value="entry">門票</option><option value="rail">車票／接駁</option><option value="flight">國內線機票</option><option value="other">其他票券</option></select></label><label><span>票券名稱</span><input id="prepTicketTitle" required maxlength="160" placeholder="景點／列車名稱或航班編號"></label><div class="edit-form-grid"><label><span>使用日期（選填）</span><input id="prepTicketDate" type="date"></label><label><span>開賣／提醒日期</span><input id="prepTicketDue" type="date" required></label></div><p class="prep-ticket-help">填寫與預訂相同的名稱、航班編號及使用日期，確認預訂後可自動比對。提醒日由你設定，不會自動查詢開賣資訊。</p><div class="edit-form-actions"><button type="button" id="prepTicketCancel" class="mini-btn">取消</button><button type="submit" id="prepTicketSubmit" class="edit-save">儲存票券提醒</button></div><p id="prepTicketError" class="edit-status" role="status"></p></form><p class="edit-status" id="prepStatus" aria-live="polite"></p><div id="prepItems" role="tabpanel"></div></div>';
+    document.body.append(back,sheet);const close=()=>{prepTicketClose();back.classList.remove('show');sheet.classList.remove('show')};back.onclick=close;qs('#prepClose').onclick=close;
     qs('#prepDays').onchange=e=>prepSave({remindDays:Number(e.target.value)});
-    qs('#prepAdd').onclick=()=>{const title=prompt('準備項目名稱');if(title?.trim()){prepTab='documents';prepRenderSheet();prepSave({id:'custom:'+crypto.randomUUID(),item:{title:title.trim(),status:'auto'}})}};
+    qs('#prepTicketForm').onsubmit=prepTicketSubmit;qs('#prepTicketCancel').onclick=prepTicketClose;
+    qs('#prepAdd').onclick=()=>{if(prepTab==='tickets'){prepTicketOpen();return}const title=prompt('準備項目名稱');if(title?.trim()){prepTab='documents';prepRenderSheet();prepSave({id:'custom:'+crypto.randomUUID(),item:{title:title.trim(),status:'auto'}})}};
   }
   prepRenderSheet();qs('#prepBackdrop').classList.add('show');sheet.classList.add('show');
 }
 function prepRenderSheet(){
   if(!qs('#prepSheet'))return;const rs=prepRows(),editable=canEditTrip();const phase=prepTripPhase(TRIP,tripTodayISO());qs('#prepProgress').textContent=(phase==='ended'?'旅程已結束 · 提醒已停止 · ':phase==='ongoing'?'旅程進行中 · 僅提醒尚未發生的準備事項 · ':'')+rs.filter(r=>r.done).length+'/'+rs.length+' 已完成'+(phase==='ended'?'（歷史紀錄）':' · 自動比對已確認預訂，未確認不會自動打勾。');
-  qs('#prepDays').value=TRIP.settings?.readiness?.remindDays??30;qs('#prepDays').disabled=!editable;qs('#prepAdd').hidden=!editable;qs('#prepStatus').textContent='';
+  qs('#prepDays').value=TRIP.settings?.readiness?.remindDays??30;qs('#prepDays').disabled=!editable;qs('#prepAdd').hidden=!editable;qs('#prepAdd').textContent=prepTab==='tickets'?'＋ 新增票券預訂':'＋ 自訂項目';if(!editable)prepTicketClose();qs('#prepStatus').textContent='';
   prepRenderTabs(rs);
   const root=qs('#prepItems');root.replaceChildren();root.setAttribute('aria-labelledby','prepTab-'+prepTab);
   const visible=prepTabRows(rs,prepTab);
-  if(!visible.length){const empty=document.createElement('p');empty.textContent='目前沒有此類提醒。設定旅程日期後會自動比對。';root.append(empty)}
+  if(!visible.length){const empty=document.createElement('p');empty.textContent=prepTab==='tickets'?'目前沒有票券預訂提醒。可新增門票、車票或國內線機票，設定各自開賣／提醒日期。':'目前沒有此類提醒。設定旅程日期後會自動比對。';root.append(empty)}
   let lastGroup='';
   for(const r of visible){
     const group=prepGroupFor(r.id);if(group&&group!==lastGroup){const heading=document.createElement('h3');heading.textContent=group;heading.style.cssText='font-size:.93em;margin:14px 0 3px;color:var(--muted)';root.append(heading);lastGroup=group}
     const section=document.createElement('section');section.style.cssText='border:1px solid var(--line,#ccd5d5);border-radius:16px;padding:12px;margin:8px 0;';
     const h=document.createElement('strong');h.textContent=(r.done?'✓ ':r.dueNow?'● ':'○ ')+r.title;section.append(h);
-    const detail=document.createElement('p');detail.style.cssText='font-size:.86em;overflow-wrap:anywhere;margin:6px 0';detail.textContent=[r.status==='na'?'不適用':r.status==='done'?'手動完成':r.auto?'已匹配：'+r.matches.join('、'):r.past?'尚未確認（已過行程，不再提醒）':r.snoozed?'延後至 '+r.snooze:r.hint||'尚未確認',r.date&&!r.title.includes(r.date)?'日期 '+r.date:'',r.due?(r.past?'原提醒 ':'提醒 ')+r.due:''].filter(Boolean).join(' · ');section.append(detail);
+    const detail=document.createElement('p');detail.style.cssText='font-size:.86em;overflow-wrap:anywhere;margin:6px 0';detail.textContent=[r.status==='na'?'不適用':r.status==='done'?'手動完成':r.auto?'已匹配：'+r.matches.join('、'):r.past?'尚未確認（已過行程，不再提醒）':r.snoozed?'延後至 '+r.snooze:r.waiting?'等待提醒日':r.hint||'尚未確認',r.date&&!r.title.includes(r.date)?'日期 '+r.date:'',r.due?(r.past?'原提醒 ':'提醒 ')+r.due:''].filter(Boolean).join(' · ');section.append(detail);
     if(editable){
       const select=document.createElement('select');select.setAttribute('aria-label',r.title+' 狀態');for(const [v,n] of [['auto','自動比對'],['pending','待處理'],['review','待確認'],['done','手動完成'],['defer','延後提醒'],['na','不適用']])select.add(new Option(n,v));select.value=r.status;
       select.onchange=()=>{let item={status:select.value};if(select.value==='defer'){const date=prompt('延後到哪一天？YYYY-MM-DD',prepAdd(tripTodayISO(),7));if(!prepDate(date)||date<=tripTodayISO()){select.value=r.status;return}item.snooze=date}prepSave({id:r.id,item})};
-      const date=document.createElement('input');date.type='date';date.value=r.due;date.setAttribute('aria-label',r.title+' 提醒日期');date.onchange=()=>prepSave({id:r.id,item:{due:date.value}});
+      const date=document.createElement('input');date.type='date';date.value=r.due;date.setAttribute('aria-label',r.title+' 提醒日期');date.onchange=()=>{if(prepTicketKind(r.id)&&(!date.value||(r.date&&date.value>r.date))){date.value=r.due;qs('#prepStatus').textContent='請設定有效提醒日期，且不可晚於使用日期。';return}prepSave({id:r.id,item:{due:date.value}})};
+      if(prepTicketKind(r.id)){date.required=true;if(r.date)date.max=r.date;}
       const controls=document.createElement('div');controls.className='edit-form-grid';controls.append(select,date);section.append(controls);
+      if(prepTicketKind(r.id)){const edit=document.createElement('button');edit.type='button';edit.className='mini-btn';edit.textContent='編輯票券';edit.onclick=()=>prepTicketOpen(r.id);section.append(edit)}
       if(r.id.startsWith('custom:')){const del=document.createElement('button');del.type='button';del.className='mini-btn';del.textContent='移除';del.onclick=()=>{if(confirm('移除此自訂項目？'))prepSave({id:r.id,item:{deleted:true}})};section.append(del)}
     }root.append(section);
   }
